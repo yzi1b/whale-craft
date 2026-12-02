@@ -52,7 +52,7 @@
   "dependencies": {
     "@deepseek-ai/dsh-home-paths": "0.2.2-rc.1",
     "mineflayer": "^4.37.1",
-    "vec3": "^0.1.7"
+    "vec3": "^0.2.0"
   },
   "optionalDependencies": {
     "sharp": "^0.35.3"
