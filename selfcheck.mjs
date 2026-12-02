@@ -338,6 +338,62 @@ console.log('\n--- 看门狗 v2 ---')
       console.log(`  ${String(threw ?? '').length > 0 ? '✅' : '❌'} 连不上时 connect() 以普通错误结束（不静默、不挂住）：${String(threw ?? '').slice(0, 26)}…`)
     }
 
+    // #13：真实协议握手后掐断 socket，首次重连也掐断，再验证下一次能进服。
+    {
+      const { once } = await import('node:events')
+      const { createRequire } = await import('node:module')
+      const requireMc = createRequire(createRequire(import.meta.url).resolve('mineflayer'))
+      const version = '1.21.4'
+      const { loginPacket } = requireMc('minecraft-data')(version)
+      const host = '127.0.0.1'
+      const sub = 'lobby.example.test'
+      const username = 'ReconnectBot'
+      const server = requireMc('minecraft-protocol').createServer({ 'online-mode': false, host, port: 0, version })
+      const joins = []
+      server.on('playerJoin', (client) => {
+        joins.push(client)
+        if (joins.length === 2) {
+          client.socket.end()
+          return
+        }
+        client.write('login', { ...loginPacket, entityId: client.id })
+        client.write('position', { teleportId: 1, x: 0, y: 80, z: 0, dx: 0, dy: 0, dz: 0, yaw: 0, pitch: 0, flags: 0 })
+        client.write('update_health', { health: 20, food: 20, foodSaturation: 5 })
+      })
+      const bot = new McBot({ instanceId: 'selftest-reconnect', host: '', subserver: sub, connectTimeoutMs: 2000, lockDir: checkWs })
+      bot.reconnectDelay = 10
+      try {
+        await withTimeout(once(server, 'listening'), 3000, '回环 MC 服务端启动')
+        const port = server.socketServer.address().port
+        const opts = { host, port, auth: { mode: 'offline', name: username } }
+        const original = await bot.connect(opts)
+        assert.equal(await bot.connect(opts), original)
+        assert.deepEqual(bot.connectionView(), { host, port, version })
+
+        const disconnected = new Promise((resolve) => bot.once('offline', resolve))
+        // 重试期间的 socket 错误属于预期事件，继续等待后续重连。
+        const resumed = withTimeout(new Promise((resolve) => bot.once('reconnect', resolve)), 6000, '回环 MC 自动重连')
+        resumed.catch(() => {})
+        joins[0].socket.end()
+        const event = await withTimeout(disconnected, 3000, '回环 MC 意外断线')
+        assert.equal(event.willReconnect, true)
+        assert.equal(bot.reconnectPending, true)
+        assert.deepEqual(await resumed, { sub })
+        assert.notEqual(bot.bot, original)
+        assert.equal(bot.online, true)
+        assert.equal(bot.reconnectPending, false)
+        assert.equal(bot.reconnectAttempts, 0)
+        assert.deepEqual(bot.connectionView(), { host, port, version })
+        assert.deepEqual(joins.map((client) => [client.serverHost, client.serverPort, client.username]), [
+          [sub, port, username], [sub, port, username], [sub, port, username],
+        ])
+        console.log('  ✅ #13：网络断开后沿用地址、非默认端口、握手子服与账户，首次重试失败后自动恢复')
+      } finally {
+        await bot.disconnect('自检结束', { graceMs: 100 })
+        server.close()
+      }
+    }
+
     // 三处链路都得在（删掉任何一处就等于又把状态丢了）
     const idxSrc = readFileSync(new URL('./index.js', import.meta.url), 'utf8')
     console.log(`  ${/bot\.on\('offline'/.test(idxSrc) && /observeWatchdog\('connection\.disconnect'/.test(idxSrc) ? '✅' : '❌'} 会话把 offline 转进结构化看门狗队列`)

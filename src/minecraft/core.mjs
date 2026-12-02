@@ -730,11 +730,18 @@ export class McBot extends EventEmitter {
    *    版本**永远自动探测**；连上后发现版本不在支持范围内 → 断开并抛错。
    */
   async connect (opts = {}) {
-    const host    = opts.host      || this.cfg.host      || DEFAULTS.host
-    const port    = Number(opts.port ?? this.cfg.port ?? DEFAULTS.port)
-    const sub     = this.cfg.subserver || DEFAULTS.subserver || ''
+    return this.#connect({
+      host: opts.host || this.cfg.host || DEFAULTS.host,
+      port: Number(opts.port ?? this.cfg.port ?? DEFAULTS.port),
+      sub: this.cfg.subserver || DEFAULTS.subserver || '',
+      auth: opts.auth ?? null,
+      onAuth: opts.onAuth,
+    })
+  }
+
+  async #connect (connection) {
+    const { host, port, sub, auth, onAuth } = connection
     const version = false                 // 永远自动探测（用户 2026-10-05：不再由调用方传）
-    const auth    = opts.auth ?? null
 
     if (!host) {
       throw new Error('缺少服务器地址：需要 host（通过 mc_connect 的 host 参数或 MC_HOST 环境变量提供）')
@@ -744,21 +751,26 @@ export class McBot extends EventEmitter {
         + '或在 mc_connect 里用 account 参数指名（账户在「MC设置」里维护）')
     }
 
-    // 记录当前生效的连接参数（给 mc_status 用，**不含任何凭据**）
-    this._connectionProfile = {
-      host, port, version: null,          // 连接成功后回填**实际协商版本**
-      authMode: auth.mode,
-      account: auth.label ?? auth.name ?? null,
-    }
-
-    if (this.online && this.sub === sub && this._lastHost === host) return this.bot
+    if (this.online && this.sub === sub && this._connectionProfile?.host === host && this._connectionProfile.port === port) return this.bot
     if (this.connecting) { await this.connecting.catch(() => {}); if (this.online) return this.bot }
+    this.stopped = false
 
     const attemptOnce = async (attempt) => {
       // 账户 → session（离线自己造；皮肤站 token 优先刷新）。凭据只在这一层出现。
-      const session = await this.#makeSession(auth)
+      if (this.stopped) throw new Error('连接已取消')
+      const authRequest = new AbortController()
+      const session = await withTimeout(this.#makeSession(connection.auth, authRequest.signal), this.cfg.connectTimeoutMs, '登录认证')
+        .finally(() => authRequest.abort())
+      if (this.stopped) throw new Error('连接已取消')
+      if (auth.mode === 'yggdrasil') {
+        // refresh 可能使旧令牌失效。后续重试沿用同一份内部连接参数。
+        connection.auth = {
+          ...connection.auth, accessToken: session.accessToken,
+          clientToken: session.clientToken ?? connection.auth.clientToken,
+        }
+      }
       // 让插件层有机会把新令牌/档案信息回写到凭据库（回调收到的是含密钥的 session，**只给插件层**）
-      try { if (typeof opts.onAuth === 'function') opts.onAuth({ mode: auth.mode, profile: session.selectedProfile, session }) } catch (e) { this.log('onAuth 回调出错：' + e.message) }
+      try { if (typeof onAuth === 'function') onAuth({ mode: auth.mode, profile: session.selectedProfile, session }) } catch (e) { this.log('onAuth 回调出错：' + e.message) }
       const profile = session.selectedProfile
       const uuid = dashUuid(profile.id) ?? profile.id
       const previous = this.bot
@@ -845,11 +857,9 @@ export class McBot extends EventEmitter {
         const willReconnect = Boolean(this.autoReconnect && current && !this.stopped)
         this.log('连接结束', r ?? '')
         // 「断线期」标记：一直置到**真重连成功**为止。
-        // why：`reconnecting` 只在"两次尝试之间的等待窗口"为真，一旦开始尝试连接（最长 45s）它就变 false——
-        //      只看它的话，状态条在那 45 秒里会从"重连中…"退回"未上线"，看着像插件放弃了。
         if (willReconnect) this.reconnectPending = true
         this.emit('offline', { sub, reason: why, willReconnect, current, at: Date.now() })
-        if (willReconnect) this.#scheduleReconnect(sub)
+        if (willReconnect) this.#scheduleReconnect(b, connection)
       })
       b.on('death', () => { this.stats.deaths++; this.emit('death', { position: this.position }) })
       b.on('health', () => {
@@ -892,7 +902,7 @@ export class McBot extends EventEmitter {
         })
       } catch (e) {
         try { b.quit() } catch {}
-        if (dupe && attempt < 4) {
+        if (!this.stopped && dupe && attempt < 4) {
           this.log(`顶号冲突，3.5s 后重试（第 ${attempt} 次）`)
           await sleep(3500)
           return attemptOnce(attempt + 1)
@@ -912,6 +922,11 @@ export class McBot extends EventEmitter {
         throw friendlyAuthError(joinErr ?? e)
       }
 
+      if (this.stopped) {
+        try { b.quit() } catch {}
+        throw new Error('连接已取消')
+      }
+
       // 🔴 版本不在支持范围内 → 强制失败（用户 2026-10-05 定）：断开刚建的连接，抛用户可读错误。
       //    放在 spawn 成功之后、接管 this.bot 之前 —— 失败就保留原连接，别把好连接顶掉。
       if (isVersionSupported(b.version) === false) {
@@ -926,13 +941,13 @@ export class McBot extends EventEmitter {
       this.bot = b
       if (previous && previous !== b) { try { previous.quit() } catch {} }
       this.sub = sub
-      this._connectionProfile.version = b.version   // 实际协商版本（供 mc_status）
-      this._lastHost = host          // ⚠️ 必须记：否则上面的"已连着就直接返回"永不生效，
-                                     //    重复 mc_connect 会真去重连（先把自己踢下线再登回来）
+      // 公开状态只描述实际接管的连接，凭据留在该 bot 的 end 回调中。
+      this._connectionProfile = { host, port, version: b.version, authMode: auth.mode, account: auth.label ?? auth.name ?? null }
       this.connectedAt = Date.now()
       this.stats.connects++
       this.autoReconnect = true
       this.reconnectAttempts = 0
+      this.reconnecting = false
       this.reconnectPending = false      // 进来了就算"断线期"结束（手动 mc_connect 也算）
       this.startObserver()
       this.writeLock()
@@ -948,8 +963,9 @@ export class McBot extends EventEmitter {
     try { return await this.connecting } finally { this.connecting = null }
   }
 
-  #scheduleReconnect (sub) {
-    if (this.reconnecting || this.stopped) return
+  #scheduleReconnect (source, connection) {
+    if (this.reconnecting || this.stopped || this.bot !== source) return
+    const { sub } = connection
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
       this.autoReconnect = false
       this.reconnectPending = false
@@ -960,18 +976,26 @@ export class McBot extends EventEmitter {
     const attempt = ++this.reconnectAttempts
     this.log(`断线，${this.reconnectDelay / 1000}s 后重连 ${sub}（${attempt}/${this.maxReconnectAttempts}）`)
     setTimeout(async () => {
+      // 等待期间，手动换服可能已经在连接。成功换服或主动退出后作废旧重试。
+      await this.connecting?.catch(() => {})
+      if (this.stopped || this.bot !== source) return
       try {
-        await this.connect(sub)
-        this.reconnecting = false
+        const bot = await this.#connect(connection)
+        if (this.stopped || this.bot !== bot) return
         this.reconnectDelay = 1000
-        this.reconnectAttempts = 0
-        // 真回来了才算"断线期"结束（前端/状态据此从"重连中…"切回"在游戏中"）
-        this.reconnectPending = false
         this.emit('reconnect', { sub })
       } catch (e) {
+        if (this.stopped || this.bot !== source) return
         this.reconnecting = false
+        this.lastError = e.message
         this.log('重连失败：' + e.message)
-        this.#scheduleReconnect(sub)
+        if (!this.autoReconnect || e.needUserAction) {
+          this.autoReconnect = false
+          this.reconnectPending = false
+          this.emit('offline', { sub, reason: e.message, willReconnect: false, at: Date.now() })
+          return
+        }
+        this.#scheduleReconnect(source, connection)
       }
     }, this.reconnectDelay).unref?.()
   }
@@ -990,6 +1014,9 @@ export class McBot extends EventEmitter {
     const t0 = Date.now()
     this.stopped = true
     this.autoReconnect = false
+    this.reconnecting = false
+    this.reconnectPending = false
+    this.reconnectAttempts = 0
     this.stopObserver()
 
     const b = this.bot
@@ -1051,7 +1078,7 @@ export class McBot extends EventEmitter {
    * ⚠️ 这里（以及 #authenticate/#refresh）是全插件**唯一**接触凭据的地方；
    *    返回值只给 mineflayer，不进工具输出、不进 HTTP 响应。
    */
-  async #makeSession (auth) {
+  async #makeSession (auth, signal) {
     if (auth.mode === 'offline') {
       const name = String(auth.name ?? '').trim()
       if (!name) throw new Error('离线账户缺少名字——这是插件内部 bug，请报告')
@@ -1071,12 +1098,16 @@ export class McBot extends EventEmitter {
 
     if (auth.accessToken) {
       try {
-        const refreshed = await this.#refresh({ authUrl: base, accessToken: auth.accessToken, clientToken: auth.clientToken })
+        const refreshed = await this.#refresh({ authUrl: base, accessToken: auth.accessToken, clientToken: auth.clientToken, signal })
         if (refreshed?.accessToken) return refreshed
-      } catch (e) { this.log(`token 刷新失败，改用密码重新登录：${e.message}`) }
+      } catch (e) {
+        signal?.throwIfAborted()
+        if (!e.needUserAction && !(auth.authUser && auth.authPass)) throw e
+        this.log(`token 刷新失败：${e.message}`)
+      }
     }
     if (auth.authUser && auth.authPass) {
-      return this.#authenticate({ authUrl: base, authUser: auth.authUser, authPass: auth.authPass })
+      return this.#authenticate({ authUrl: base, authUser: auth.authUser, authPass: auth.authPass, signal })
     }
     const err = new Error('这个账户的登录状态已失效，而且没有保存密码')
     err.needUserAction = true
@@ -1085,12 +1116,13 @@ export class McBot extends EventEmitter {
   }
 
   /** 用 refreshToken 换新 accessToken（皮肤站 Yggdrasil 标准端点） */
-  async #refresh ({ authUrl, accessToken, clientToken }) {
+  async #refresh ({ authUrl, accessToken, clientToken, signal }) {
     const base = normalizeBaseUrl(authUrl)
     if (!base) throw new Error('认证端点为空（authUrl）——这是插件内部 bug，请报告')
     if (!accessToken) throw new Error('refresh 需要 accessToken')
     const res = await fetch(`${base}/authserver/refresh`, {
       method: 'POST',
+      signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ accessToken, clientToken: clientToken ?? undefined, requestUser: true }),
     })
@@ -1114,7 +1146,7 @@ export class McBot extends EventEmitter {
    *    fetch 用的却是空的 cfg —— 两个来源不一致才让这个 bug 藏了这么久。
    * ⚠️ 以后改动这里务必保证：**只用参数，不读 this.cfg**。
    */
-  async #authenticate ({ authUrl, authUser, authPass } = {}) {
+  async #authenticate ({ authUrl, authUser, authPass, signal } = {}) {
     const base = normalizeBaseUrl(authUrl)
     if (!base) throw new Error('认证端点为空（authUrl）——这是插件内部 bug，请报告')
     if (!authUser || !authPass) {
@@ -1125,6 +1157,7 @@ export class McBot extends EventEmitter {
     }
     const res = await fetch(`${base}/authserver/authenticate`, {
       method: 'POST',
+      signal,
       headers: { 'Content-Type': 'application/json' },
       // 🔴 `agent` 是 **Yggdrasil 官方协议里 authenticate 的必填字段**（authlib-injector / 官方
       //    Minecraft 客户端都会发）。我们以前没发，多数皮肤站容忍，但 **LittleSkin 的新实现

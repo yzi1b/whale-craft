@@ -27,7 +27,7 @@
   - 已在线且同 sub+host → 直接返回；并发 connecting → 等同一个 promise；
   - 顶号（`already connected|already logged` 且建连 <9s）最多重试 4 次 × 3.5s；失败**保留原连接**；
   - yggdrasil 才设 `sessionServer`；`fakeHost: sub` 过 HAProxy 子服路由；等 spawn 超时 `connectTimeoutMs`（45s）。
-- **重连**：网络断开后固定等待 1s，最多尝试 3 次；被踢、认证失败不重连。`reconnecting` 覆盖等待与尝试，`reconnectPending` 覆盖**整个断线期**（直到真重连成功/尝试耗尽）。
+- **重连**：网络断开后固定等待 1s，最多尝试 3 次；遇到踢出或需要用户处理的认证失败即结束。重试沿用掉线连接生效的地址、端口、握手子服和账户描述符，皮肤站令牌更新后供下一次尝试使用。`reconnecting` 覆盖等待与尝试，`reconnectPending` 覆盖整个断线期。主动退出或成功换服会使旧重试失效。
 - **`offline` 事件**（`b.on('end')` 里 emit）：`{sub, reason: lastError ?? '连接结束', willReconnect, at}`；`willReconnect = autoReconnect && bot===b && !stopped`。断线由上层写入当前游戏会话的结构化事件引擎。
 - `disconnect(reason)`：停重连/观察器 → `quit()` 宽限 3s（计时器故意不 unref）→ 没走掉才强断；返回 `{graceful,forced,ms}`。`authOnly()`：只认证不连接（账户 refresh 用）。
 - **事件清单**：`spawn {sub,position,gamemode}`、`offline`、`reconnect {sub}`、`death {position}`、`damage {damage,type,source,health,position}`（每次实际掉血；1.20+ 从 `damage_event`/动态注册表解析类型）、`chat {who,text}`、`selfChat {who,text}`、`system {text}`（含现代协议以 `profileless_chat` 发送的 `/say` 广播）、观察器 `playerJoin/playerLeave {who}`、`teleport`（mineflayer `forcedMove`，无距离阈值）、`pushed`（仅水平 X/Z 非自主位移；自走/自飞、纯垂直移动和已识别传送均排除；事件引擎再按 `minDistance` 过滤并用 `once` 分轮）、`fallStart/fallEnd`（`physicsTick` 高频采样；达到有效配置的 `self.fall.start.minHeight` 才成对产出；传送与安全下降会重置/结束追踪）、`pickup {item,count,data?}`（直接消费服务端 `collect` 包；一包/一掉落实体/一事件，不跨事件合并；数量优先 `pickupItemCount`）、`log`。
