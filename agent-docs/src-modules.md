@@ -156,7 +156,7 @@
 
 - `buildConnectPrompt({address, account, via})` → 英文正文（`via='lan'` 时追加"该地址在局域网、可能是临时的"一行）。
 - **追加插槽 `CONNECT_PROMPT_APPENDERS`**：`(ctx)=>string` 的数组，非空即按序追加（"因属性追加提示词"的扩展点，默认空）。
-- 可读版本同步在 `dev-docs/prompt/connect_to_mc.md`（**改一处要改两处**）。
+- 可读版本同步在 `../dev-docs/prompt/quick/connect_to_mc.md`（**改一处要改两处**）。
 
 ## 13d. `src/mcversion.mjs` —— MC 版本「在不在支持范围内」判定（2026-10-05）
 
