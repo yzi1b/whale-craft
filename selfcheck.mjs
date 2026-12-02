@@ -1184,6 +1184,54 @@ console.log('\n--- 图像地图 ---')
   // mc_height：新工具（高度/地势图）
   const hp = Object.keys(tools.get('mc_height').parameters?.properties ?? {})
   console.log(`  ${tools.has('mc_height') && ['radius', 'glyphStep', 'startY', 'ignoreLiquid', 'format', 'scale', 'reply', 'dist'].every((k) => hp.includes(k)) ? '✅' : '❌'} mc_height 就位（${hp.join(', ')}）`)
+
+  const { McBot } = await import('./src/minecraft/core.mjs')
+  const { readFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const { waitForChunks, heightGrid } = McBot.prototype
+  const heightTool = tools.get('mc_height')
+  const grid = {
+    center: { x: 0, y: 64, z: 0 }, startY: 64, step: 2, min: -2, max: 64,
+    gridWidth: 2, gridHeight: 2, heights: [[64, null], [-2, 0]],
+  }
+  try {
+    McBot.prototype.waitForChunks = async () => {}
+    McBot.prototype.heightGrid = () => grid
+    const csv = '64,\n-2,0'
+    const args = { format: 'full', reply: true }
+    const result = await heightTool.execute(args, A)
+    assert.equal(result.csv, csv)
+    assert.equal(result.replyOk, true)
+    assert.deepEqual(heightTool.output.render(args, result), [{ type: 'text', text: csv }])
+
+    const dist = join(checkWs, 'height.csv')
+    const fileArgs = { format: 'full', reply: false, dist }
+    const written = await heightTool.execute(fileArgs, A)
+    assert.equal(written.csv, undefined)
+    assert.equal(written.replyOk, null)
+    assert.equal(written.writeOk, true)
+    assert.equal(readFileSync(dist, 'utf8'), csv)
+    assert.match(heightTool.output.render(fileArgs, written)[0].text, /已写入/)
+
+    for (const reply of [false, true]) {
+      const badArgs = { format: 'full', reply, dist: join(dist, 'blocked.csv') }
+      const failed = await heightTool.execute(badArgs, A)
+      assert.equal(failed.writeOk, false)
+      const rendered = heightTool.output.render(badArgs, failed).map((block) => block.text)
+      assert.ok(rendered.some((text) => text.includes(failed.writeError)))
+      assert.equal(rendered.includes(csv), reply)
+    }
+
+    McBot.prototype.heightGrid = () => ({ ...grid, gridWidth: 1, gridHeight: 1, heights: [[null]] })
+    const empty = await heightTool.execute(args, A)
+    assert.equal(empty.csv, '')
+    assert.equal(empty.replyOk, false)
+    assert.match(heightTool.output.render(args, empty)[0].text, /高度数据为空/)
+    console.log('  ✅ mc_height full 回复 CSV，支持单独落盘，并提示空数据和写入失败')
+  } finally {
+    McBot.prototype.waitForChunks = waitForChunks
+    McBot.prototype.heightGrid = heightGrid
+  }
 }
 
 // ── 扩展点（需求 6 的另一半）──

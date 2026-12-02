@@ -1949,7 +1949,12 @@ export function apply(ctx, rawConfig) {
     if (image && reply && !attachmentOk && !out.note) {
       out.note = out.image?.warning ?? `图片附件失败：${out.image?.attachmentError ?? '未知原因'}`
     }
-    out.replyOk = reply ? (image ? attachmentOk : true) : null
+    if (!reply && !out.writeError) {
+      out.note = out.written
+        ? `已写入 ${out.written.file}（${out.written.bytes} 字节）`
+        : '（reply=false 且未给 dist：无输出）'
+    }
+    out.replyOk = reply ? (image ? attachmentOk : Boolean(out.text ?? out.csv)) : null
     out.writeOk = dist ? Boolean(out.written) : null
     if (image) out.attachmentOk = attachmentOk
     return out
@@ -2002,14 +2007,17 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  /** `mc_map` / `mc_height` / `mc_kit_web_fetch` 共用的输出渲染：有 text 出 text，有 image.attachment 出图片块，都没有 → note。 */
+  /** 渲染文本、CSV、图片附件和写入错误；没有内容时用 note。 */
   const richOutput = {
     schema: { type: 'object', properties: {}, additionalProperties: true },
-    render: (args, value) => {
+    render: (_args, value) => {
       const blocks = []
-      if (value?.text) blocks.push({ type: 'text', text: String(value.text) })
+      const body = value?.text ?? value?.csv
+      if (body) blocks.push({ type: 'text', text: String(body) })
       if (value?.image?.attachment) blocks.push({ type: 'image', attachment: value.image.attachment })
-      if (!blocks.length) blocks.push({ type: 'text', text: String(value?.note ?? '(no output)') })
+      if (!blocks.length && value?.note) blocks.push({ type: 'text', text: String(value.note) })
+      if (value?.writeError) blocks.push({ type: 'text', text: `写入文件失败：${value.writeError}` })
+      if (!blocks.length) blocks.push({ type: 'text', text: '(no output)' })
       return blocks
     },
   }
@@ -2049,7 +2057,6 @@ export function apply(ctx, rawConfig) {
         if (reply) out.text = glyphMap
         const dist = outputPathFor(args.dist, exec?.agent)
         if (dist) { try { const file = withExt(dist, '.txt'); out.written = { file, bytes: writeOutputFile(file, Buffer.from(glyphMap, 'utf8')) } } catch (e) { out.writeError = e.message } }
-        if (!reply) out.note = out.written ? `已写入 ${out.written.file}（${out.written.bytes} 字节）` : '（reply=false 且未给 dist：无输出）'
         return finishDelivery(out, { reply, dist })
       }
 
@@ -2062,8 +2069,6 @@ export function apply(ctx, rawConfig) {
         const vision = await modelAcceptsVision(exec?.agent)
         if (!vision) out.image.warning = '当前模型不接受图片输入——已跳过附图（要图片文件请给 dist 路径）。'
         else if (reply) Object.assign(out.image, await attachImage(png, 'mc-map.png'))
-        if (!reply) out.note = out.written ? `已写入 ${out.written.file}` : '（reply=false 且未给 dist：无输出）'
-        else if (!vision) out.note = out.image.warning
         return finishDelivery(out, { reply, dist, image: true })
       }
 
@@ -2101,10 +2106,12 @@ export function apply(ctx, rawConfig) {
 
       if (format === 'full') {
         const csv = g.heights.map((row) => row.map((h) => (h === null ? '' : String(h))).join(',')).join('\n')
-        if (reply) out.csv = csv
+        if (reply) {
+          out.csv = csv
+          if (!csv) out.note = '高度数据为空（区块可能还没加载）'
+        }
         const dist = outputPathFor(args.dist, exec?.agent)
         if (dist) { try { const file = withExt(dist, '.csv'); out.written = { file, bytes: writeOutputFile(file, Buffer.from(csv, 'utf8')) } } catch (e) { out.writeError = e.message } }
-        if (!reply) out.note = out.written ? `已写入 ${out.written.file}` : '（reply=false 且未给 dist：无输出）'
         return finishDelivery(out, { reply, dist })
       }
 
@@ -2113,7 +2120,6 @@ export function apply(ctx, rawConfig) {
         if (reply) out.text = glyphs
         const dist = outputPathFor(args.dist, exec?.agent)
         if (dist) { try { const file = withExt(dist, '.txt'); out.written = { file, bytes: writeOutputFile(file, Buffer.from(glyphs, 'utf8')) } } catch (e) { out.writeError = e.message } }
-        if (!reply) out.note = out.written ? `已写入 ${out.written.file}` : '（reply=false 且未给 dist：无输出）'
         return finishDelivery(out, { reply, dist })
       }
 
@@ -2126,8 +2132,6 @@ export function apply(ctx, rawConfig) {
         const vision = await modelAcceptsVision(exec?.agent)
         if (!vision) out.image.warning = '当前模型不接受图片输入——已跳过附图（要图片文件请给 dist 路径）。'
         else if (reply) Object.assign(out.image, await attachImage(png, 'mc-height.png'))
-        if (!reply) out.note = out.written ? `已写入 ${out.written.file}` : '（reply=false 且未给 dist：无输出）'
-        else if (!vision) out.note = out.image.warning
         return finishDelivery(out, { reply, dist, image: true })
       }
 
@@ -2737,8 +2741,6 @@ export function apply(ctx, rawConfig) {
           try { name = decodeURIComponent(new URL(got.url).pathname.split('/').pop() || '') || name } catch { /* 编码坏了就用兜底名 */ }
           Object.assign(out.image, await attachImage(got.body, name, got.mediaType))
         }
-        if (!reply) out.note = out.written ? `已写入 ${out.written.file}（${out.written.bytes} 字节）` : '（reply=false 且未给 dist：无输出）'
-        else if (!vision) out.note = out.image.warning
         return finishDelivery(out, { reply, dist, image: true })
       }
 
@@ -2755,7 +2757,6 @@ export function apply(ctx, rawConfig) {
         try { const file = withExt(dist, '.txt'); out.written = { file, bytes: writeOutputFile(file, Buffer.from(text, 'utf8')) } }
         catch (e) { out.writeError = e.message }
       }
-      if (!reply) out.note = out.written ? `已写入 ${out.written.file}（${out.written.bytes} 字节）` : '（reply=false 且未给 dist：无输出）'
       return finishDelivery(out, { reply, dist })
     },
   }))

@@ -441,7 +441,7 @@ format，为chars时用字符模拟高度； 为image时返回分层设色等高
 3. `format` 为 full
 
 - 公共字段同上
-- csv: **string** 逐格 Y 值，仅 `reply:true` 时出现
+- csv: **string** 逐格 Y 值，仅 `reply:true` 时出现，并作为文本块直接回复。空 CSV 会提示高度数据为空，`replyOk` 为 false。
 - written / writeError / note: 与 `mc_map` 相同
 
 **错误**
