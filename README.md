@@ -143,7 +143,7 @@ CI（`.github/workflows/ci.yml`）在 **Ubuntu 和 Windows 上均使用 Node 24*
 发布走 tag（`.github/workflows/release.yml`）：`git tag v0.2.0-beta.4 && git push origin v0.2.0-beta.4` →
 使用 Node 24 跑 `npm run check` + 校验 tag 与 `package.json` 版本一致，再 `npm pack` 并把 zip 挂到 GitHub Release
 （正文取 `CHANGELOG.md` 里本版本那一节），最后**发 npm**（用仓库 secret `NPM_TOKEN`）。
-包含预发布段的版本（如 `beta`、`rc`）自动标为 GitHub 预发布，不设为最新正式版。npm 发布仍沿用 `latest` 标签；本机发布时可用 `--tag next` 指定其他标签。
+GitHub 发布使用普通 Release 并设为 Latest，以显示在仓库首页；是否为测试版由版本号（如 `beta`、`rc`）和发布说明表达。npm 发布仍沿用 `latest` 标签；本机发布时可用 `--tag next` 指定其他标签。
 发版工作流和本机发布脚本已先检查，再用 `npm publish --ignore-scripts` 避免重复；直接运行 `npm publish` 时由 `prepublishOnly` 执行完整检查。
 
 - 🔴 **npm 那步是"先探再发"**：仓库里配了 `NPM_TOKEN` 才发；**没配就明确跳过**（只发 Release，工作流照样绿）。
@@ -337,7 +337,7 @@ not resolvable"; only a clean install reproduces the user's environment, see iss
 Releases go through a tag (`.github/workflows/release.yml`): `git tag v0.2.0-beta.4 && git push origin v0.2.0-beta.4`
 → run `npm run check` with Node 24 + verify the tag matches the `package.json` version, then `npm pack` and
 attach the zip to the GitHub Release (the body is taken from that version's section in `CHANGELOG.md`),
-and finally publish to npm (using the repo secret `NPM_TOKEN`). Versions with a prerelease component, such as beta or rc, are marked as GitHub prereleases and are not selected as the latest stable release. npm publishing continues to use the `latest` tag; the local publishing script accepts `--tag next` for a different tag.
+and finally publish to npm (using the repo secret `NPM_TOKEN`). GitHub releases are published as regular releases and marked as Latest so they appear on the repository homepage; preview status is communicated through the version (such as beta or rc) and release notes. npm publishing continues to use the `latest` tag; the local publishing script accepts `--tag next` for a different tag.
 The release workflow and local publishing script check first, then use `npm publish --ignore-scripts` to avoid duplicate checks. A direct `npm publish` runs the full checks through `prepublishOnly`.
 
 - 🔴 The npm step "checks before publishing": it only publishes when the repo has `NPM_TOKEN`; **if not,

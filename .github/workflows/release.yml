@@ -104,16 +104,11 @@ jobs:
             echo "::notice::GitHub Release 已存在，保留原发布内容并继续 npm 发布"
             exit 0
           fi
-          VERSION="$(node -p "require('./package.json').version")"
-          release_flags=()
-          # 依据版本号的预发布段判断；构建元数据中的连字符不算预发布。
-          if [[ "${VERSION%%+*}" == *-* ]]; then
-            release_flags+=(--prerelease --latest=false)
-          fi
+          # beta/rc 状态由版本号和发布说明表达；GitHub 使用普通 Release，显示在首页 Latest。
           gh release create "$RELEASE_TAG" \
             --title "$RELEASE_TAG" \
             --notes-file notes.md \
-            "${release_flags[@]}" \
+            --latest \
             whale_craft-*.zip
 
       # ── 发 npm（配了 NPM_TOKEN 才发）──────────────────────────────────────────

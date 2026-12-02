@@ -39,11 +39,13 @@
 2. 校验 tag == `package.json.version`；
 3. `npm pack` → 解包 → 打 **zip**（不是 .tgz）；
 4. 用 `.notes.cjs` 从 `CHANGELOG.md` 提取 `## [<版本>]` 那一节当 Release 正文（**不用 `--generate-notes`**，不用 diff）；
-5. `gh release create` 挂 zip；版本号在构建元数据前含预发布段（如 `-beta.4`、`-rc.1`）时加 `--prerelease --latest=false`，正式版沿用 GitHub 默认判定。工作流与 `scripts/release.workflow.yml` 模板必须一致；
+5. `gh release create --latest` 挂 zip，使用普通 GitHub Release 并显示在仓库首页 Latest。即使版本号含 beta/rc，也不设置 GitHub 的 prerelease 标志；测试版状态由版本号和正文表达。工作流与 `scripts/release.workflow.yml` 模板必须一致；
 6. **npm "先探再发"**：探测仓库 secret `NPM_TOKEN` —— 有才发（发布前再查 `npm view <pkg>@<版本>` 防重复，已存在则跳过）；
    **没有就打一条 notice 跳过，工作流照样绿**（2026-09-17 的教训：token 失效让"整条红叉、而发布其实早就成功"）。
 
-GitHub 的预发布标志与 npm dist-tag 独立。工作流显式使用 `npm publish --tag latest`（此前 beta.3 也在该标签）；本机发布默认同样为 `latest`，可用 `--tag next` 改变。npm 对预发布版本要求显式指定标签，不能再依赖隐式默认值。仅给 GitHub 加预发布标记不会自动切换 npm 标签。
+GitHub 的发布类型与 npm dist-tag 独立。工作流显式使用 `npm publish --tag latest`（此前 beta.3 也在该标签）；本机发布默认同样为 `latest`，可用 `--tag next` 改变。npm 对预发布版本要求显式指定标签，不能再依赖隐式默认值。
+
+首页展示策略（2026-12-02 用户要求）：beta 版本也要出现在仓库首页的 Releases 区域。已经创建为 Pre-release 的 beta.4 需在 GitHub 编辑页取消「This is a pre-release」，选择「Set as latest release」并保存；不用修改 tag、附件或重新发 npm。补发工作流保留已有 Release，不会替它调整标记。
 
 ### npm 失败后的补发
 
