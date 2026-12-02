@@ -123,7 +123,7 @@ transform:scale(1.35)` **按图形自身**略微放大（**别放满**，放满�
    一个按钮**（`<button data-wc-cn-lan>`），运行图标**无缝嵌在卡片里**（`data-wc-cn-run`，不是独立按钮）。
    行内容 =「局域网」chip + 地址 + **MOTD** + **版本号（人数左边）** + 在线人数 + ▶。
    · 🔴 **版本支持判定由后端算**（2026-10-05 接线）：`probeLan` 每行带 `supported`
-     （`src/mcversion.mjs` 的 `isVersionSupported`）——前端只读 `s.supported`（client.js `lanVersionOk`）。
+     （`src/minecraft/mcversion.mjs` 的 `isVersionSupported`）——前端只读 `s.supported`（client.js `lanVersionOk`）。
      `true`=支持（绿）／`false`=不支持（红，**快照一律 false**）／`null`=未知（按支持处理）。
      范围 = mineflayer `testedVersions` 的上下界，中间版本按数值比；认 `1.x` 与**新 26.x 规则**。
    · **MOTD**（`data-wc-cn-motd`）：地址**右边**、灰色、**固定两行**（`-webkit-line-clamp:2`）；
@@ -142,7 +142,7 @@ transform:scale(1.35)` **按图形自身**略微放大（**别放满**，放满�
 **必须是兄弟节点**（不能嵌在连接弹窗的遮罩里，否则点它会冒泡触发"点遮罩关闭"）。
 
 **点击「连接」/ 局域网卡片 → `POST /api/mc/connect`**：**注入 + 让该会话跑一轮**，
-真正的连接由 LLM 调 `mc_connect` 完成（见 architecture.md；提示词在 `src/connect-prompt.mjs`，
+真正的连接由 LLM 调 `mc_connect` 完成（见 architecture.md；提示词在 `src/prompt/connect-prompt.mjs`，
 追加插槽 `CONNECT_PROMPT_APPENDERS`）。**两种投递方式**：
 - **对话中**（标题条入口）：插件提示行（`source.kind='plugin:whale_craft'`, notice）。
 - **新对话页**（hero 入口，`asUser: true`）：插件提示行在新会话里不灵（实测）⇒ **模拟玩家发言**

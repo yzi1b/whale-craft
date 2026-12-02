@@ -18,7 +18,7 @@
  */
 import mineflayer from 'mineflayer'
 import vec3pkg from 'vec3'
-import { offlineUuid, dashUuid } from './accounts.mjs'
+import { offlineUuid, dashUuid } from '../config/accounts.mjs'
 import { supportedRange, isVersionSupported } from './mcversion.mjs'
 import { EventEmitter } from 'node:events'
 import { createRequire } from 'node:module'
@@ -29,7 +29,7 @@ import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { FallTracker } from './fall-tracker.ts'
 
 const Vec3 = vec3pkg.Vec3 ?? vec3pkg
-const HERE = dirname(fileURLToPath(import.meta.url))
+const DEFAULT_LOCK_DIR = fileURLToPath(new URL('..', import.meta.url))
 const CLIMBABLE_BLOCKS = new Set(['ladder', 'vine', 'weeping_vines', 'weeping_vines_plant', 'twisting_vines', 'twisting_vines_plant', 'scaffolding'])
 
 /**
@@ -286,7 +286,7 @@ export const TIMEOUTS = {
 /**
  * 服务器指令的**内置**白名单（保底值）。
  * 插件层会传自己的可配置白名单覆盖它（`command(cmd, { allow })`）——
- * 这份只是"没有配置时也能安全跑"的默认，和 src/config.mjs 的默认值保持一致。
+ * 这份只是"没有配置时也能安全跑"的默认，和 src/config/config.mjs 的默认值保持一致。
  */
 export const DEFAULT_COMMAND_WHITELIST = new Set([
   'tp', 'teleport', 'give', 'time', 'weather', 'say', 'tell', 'msg',
@@ -1184,7 +1184,7 @@ export class McBot extends EventEmitter {
    *    只有没给时才退回包目录（老行为，保底能用）。
    */
   get lockFile () {
-    const dir = this.cfg.lockDir || HERE
+    const dir = this.cfg.lockDir || DEFAULT_LOCK_DIR
     return join(dir, `.instance.${this.instanceId}.json`)
   }
 

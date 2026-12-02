@@ -9,7 +9,7 @@
  *
  * 落盘位置：**`$DSH_HOME/whale_craft/config.json`**（插件自己的家，见 {@link resolveStateDir}）。
  * ⚠️ 这里是**全局**行为配置；**按工作区**的配置（提示词版本 + 三个提示词开关）在
- *    src/wsconfig.mjs → `<记忆根>/config.json`（2026-10-03 下放，见该文件头注释）。
+ *    src/config/wsconfig.mjs → `<记忆根>/config.json`（2026-10-03 下放，见该文件头注释）。
  * 🔴 2026-09-16 用户要求：**配置与账户不该躺在工作区里** —— 工作区是某个项目的家，
  *    插件有插件自己的家。根路径由官方 `@deepseek-ai/dsh-home-paths` 解析，
  *    与 `$DSH_HOME/skills`、`$DSH_HOME/.agent-presets`、`$DSH_HOME/storages`、`$DSH_HOME/attachments` 同一套规矩。
@@ -87,7 +87,7 @@ export const DEFAULT_CONFIG = {
   mcPlusPresets: ['minecraft-plus'],
   /** 「MC设置 → 指令白名单」页的开关：允许所有服务器指令（默认关 = 只放行白名单里的） */
   allowAllCommands: false,
-  /* 工作区 AGENTS.md 投递开关存于工作区配置，见 src/wsconfig.mjs。 */
+  /* 工作区 AGENTS.md 投递开关存于工作区配置，见 src/config/wsconfig.mjs。 */
   /**
    * 「MC设置 → 调试」页的「开放助手调试工具」开关（默认关）：是否向助手暴露**调试用途的工具**供其调用。
    * **工作区无关**（全局 config.json）。
@@ -104,7 +104,7 @@ export const DEFAULT_CONFIG = {
    * 「MC设置 → 联网搜索」页的「网页抓取」：是否向助手暴露 **`mc_kit_web_fetch`**（抓网页 → 文本 / 图片）。
    * **默认关**（用户 2026-10-08 定）；**工作区无关**（全局 config.json）。
    * 关时 MC / MC+ 都看不见它，guard 也硬拒。
-   * 抓取实现全在 `src/webget.mjs`（公网-only 的自己人写）——**不依赖宿主的联网服务**。
+   * 抓取实现全在 `src/web/webget.mjs`（公网-only 的自己人写）——**不依赖宿主的联网服务**。
    */
   webFetchEnabled: false,
   /**
@@ -118,7 +118,7 @@ export const DEFAULT_CONFIG = {
   /**
    * 「网页抓取 → 允许的内容类型」（**三个开关、默认都开**）。
    *
-   * 🔴 2026-10-08 抓取**全自研**（`src/webget.mjs`，不再经宿主 `ctx.web`）⇒ 拿得到**真实 `Content-Type`**，
+   * 🔴 2026-10-08 抓取**全自研**（`src/web/webget.mjs`，不再经宿主 `ctx.web`）⇒ 拿得到**真实 `Content-Type`**，
    * 所以这里是**精确**判定（不是"粗到 html/text 两档"）：
    *   · `html` = `text/html` / `application/xhtml+xml`；
    *   · `text` = 其余 `text/*` + `application/json` / `application/xml` / `*+json` / `*+xml`（含 `image/svg+xml`）；
@@ -128,7 +128,7 @@ export const DEFAULT_CONFIG = {
   webFetchAllowHtml: true,
   webFetchAllowText: true,
   /**
-   * 「允许的内容类型 → 图片」（默认**开**）：图片由**插件自己下载**（`src/webget.mjs`，和文本同一套逻辑）。
+   * 「允许的内容类型 → 图片」（默认**开**）：图片由**插件自己下载**（`src/web/webget.mjs`，和文本同一套逻辑）。
    * 允许哪几种格式是**内置名单**（`WEB_IMAGE_FORMATS` = png / jpeg / gif / webp，= 宿主附件服务认的那四种），
    * **不可配置**（用户 2026-10-08 定："只有内置的格式和未知的格式"）。
    */

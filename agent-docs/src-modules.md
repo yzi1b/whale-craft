@@ -5,7 +5,7 @@
 
 ---
 
-## 1. `src/core.mjs` —— McBot（mineflayer 封装，不依赖 DSH 服务）
+## 1. `src/minecraft/core.mjs` —— McBot（mineflayer 封装，不依赖 DSH 服务）
 
 **导出**：`McBot`（default 也是它）、`Vec3`、`DEFAULTS`、`TIMEOUTS`、`DEFAULT_COMMAND_WHITELIST`、`withTimeout`、`raceAbort`、`lossless`、`glyphOf`、`logLine`、`libraryInfo`、`sessionFlags`、`takeAuthJoinError`、`wrapYggdrasilServer`、`friendlyAuthError`、`wrapMovementTickEnd`。
 
@@ -40,11 +40,11 @@
 - **错误纪律**：`#reportError` 是唯一错误上报口 —— 记 lastError+日志，**仅在有 listener 时才 emit('error')**（EventEmitter 无监听者 emit('error') 会 throw，曾把整个 DSH 带走）。
 - 不变量：`setInterval` 回调必须自兜异常（宿主只对 `unhandledRejection` fail-loud，`uncaughtException` **直接杀进程**）；`_selfMovingAt` 在自走/自飞期间持续刷新并保留 3s 收尾窗口；`forcedMove` 设置一次性优先标记，使同一次位移不会再归为 pushed，并重置 `FallTracker`，避免向下传送误报坠落。
 
-## 2. `src/game-session.ts` + `src/watchdog.ts` —— 游戏会话与单脑看门狗
+## 2. `src/session/game-session.ts` + `src/session/watchdog.ts` —— 游戏会话与单脑看门狗
 
-`GameSessionState` 是生产生命周期聚合根：每个实例独占一个 `Watchdog`、一个 `WatchdogEngine`、场景配置和注意配置；看门狗不能脱离游戏会话单独存在、启停或复用。注意配置的 `dieTime` 使用绝对到期时间和可分段定时器，自动到期会删项并由调用方重算 effective 配置；手动移除或关局同步取消计时器。`McSession.closeGameSession()` 是唯一关闭入口，自动重连期间保留原聚合；彻底断开、主动退出、用户停止、归档、实例销毁、换服或看门狗 job 被取消都会关闭整个聚合。首次 `close()` 还会经 `src/game-session-close.ts` 构造一次结束提示词；重复关闭不会重复投放，初始化失败可显式 `notify:false`。
+`GameSessionState` 是生产生命周期聚合根：每个实例独占一个 `Watchdog`、一个 `WatchdogEngine`、场景配置和注意配置；看门狗不能脱离游戏会话单独存在、启停或复用。注意配置的 `dieTime` 使用绝对到期时间和可分段定时器，自动到期会删项并由调用方重算 effective 配置；手动移除或关局同步取消计时器。`McSession.closeGameSession()` 是唯一关闭入口，自动重连期间保留原聚合；彻底断开、主动退出、用户停止、归档、实例销毁、换服或看门狗 job 被取消都会关闭整个聚合。首次 `close()` 还会经 `src/session/game-session-close.ts` 构造一次结束提示词；重复关闭不会重复投放，初始化失败可显式 `notify:false`。
 
-`src/game-session-close.ts` 是结束提示词的唯一文案与策略源：清理/遮蔽原因，补游戏会话 ID、服务器和持续时间，并按关闭类型选择 `wake` 或 `defer`。传输层只接受渲染完成的 notice，不得在工具或事件监听器里另拼文案。
+`src/session/game-session-close.ts` 是结束提示词的唯一文案与策略源：清理/遮蔽原因，补游戏会话 ID、服务器和持续时间，并按关闭类型选择 `wake` 或 `defer`。传输层只接受渲染完成的 notice，不得在工具或事件监听器里另拼文案。
 
 **导出**：`Watchdog`。
 
@@ -52,7 +52,7 @@
 - `arm()` 幂等：挂宿主 job（`kind:'mc-watch'`，`owner` 为会话 id）并启动唯一的 `WatchdogEngine.tick()` 定时器；它不绑定 bot 事件、不做事件匹配。
 - `notifyEvent(event, pendingCount, global)` 是事件引擎唯一投递入口：按全局 `minInterval` 合并提醒，更新 `lastWakeAt` / `lastWakeKind` / `stats.fired`；`type.once` 冷却静默由事件引擎回报到 `stats.suppressed`。
 - `disarm(reason, {fromJob})`：底层幂等 teardown，并结算 job（`readOutput` = 留档末 30 条）；它不再拥有关闭通知能力，生产只由 `GameSessionState.close()` 调用。job cancel 反向请求关闭整个游戏会话。
-- 事件匹配、修饰器、延迟、心跳、注意项与 `type.once` 全在 `src/watchdog-engine.ts` / `src/watchdog-catalog.ts`；`Watchdog` 内没有另一套规则、默认值或兼容路径。
+- 事件匹配、修饰器、延迟、心跳、注意项与 `type.once` 全在 `src/session/watchdog-engine.ts` / `src/session/watchdog-catalog.ts`；`Watchdog` 内没有另一套规则、默认值或兼容路径。
 - 系统公告的 `playerConnection` / `playerDeath` 按 Minecraft 翻译键识别，玩家名取消息组件的第一个参数。McBot 的 `system` 事件保留翻译键和渲染后的首参，McSession 经观察上下文交给引擎；事件队列中的 `message.system` 载荷仍是显示文本。
 - 队列读取会按“事件事实名 + 修饰名 + 载荷”精简重复修饰；修饰目录元数据可声明 `simplifiable:false`，当前 `self.damage/type.once` 不可精简，因此每次出现都保留。
 - **`inject`（唯一注入口）**：① gate（非 MC 模式只记账 drop）；② 首选 `agent.steer(userMessage(...))`（`source:{kind:'plugin:whale_craft',form:'notice'}`——v4 规范值，宿主渲染成折叠一行；空闲时起一轮、运行中下一步插话）；③ 兜底 `sessionController.prompt({mode:'steer'}, promptSignal)`。**绝不用** `followup`/queue 类"冒充用户发言"的通道。
@@ -67,21 +67,21 @@
 
 - `.whale-craft/config.json` 中的 `injectWorkspaceAgentsMd` 控制插件是否额外读取工作区根目录的 `AGENTS.md`。`index.js` 在请求组装前对账，先投工作区文件，再投内置片段。
 
-## 5. `src/prompt-segments.ts` —— 内置提示词片段
+## 5. `src/prompt/prompt-segments.ts` —— 内置提示词片段
 
 - `loadPromptSegments` 从英译稿的片段索引按顺序读取内联正文和相对文件链接，解析 YAML 元数据并转义正文中的片段标签。哈希是实际注入正文的 UTF-8 SHA-256。
 - `promptEnvironmentHash` 从宿主安装锚点解析版本，将它与插件版本纳入指纹。附属插件列表预留为空。
 - `createPromptSegmentInjector` 从持久日志读取最近的批次环境，从当前可见消息按命名空间和哈希去重。补丁要求前驱已经可见，压缩只补独立片段。
 - 构建将译稿片段复制到 `dist/dev-docs/prompt-translated/segments/`。npm 包同时包含源码入口所需的原位置译稿。
 
-## 6. `src/user-message.mjs` —— 插件提示行构造
+## 6. `src/host/user-message.mjs` —— 插件提示行构造
 
 - `userMessage(input)`：宿主 `@deepseek-ai/dsh-llm` 的 `createUserMessage` 优先；解析不到/异常 → `builtinUserMessage`（自带等价实现：`{role:'user', content, source:{kind:'plugin:whale_craft'}, id}`）。
 - `messageFactoryKind()`：诊断 `'host'|'builtin'`。
 - ⚠️ 存在理由：0.1.4 时该包漏进依赖声明 → 别人 npm 装出来"工具都在、提示词全无"。**依赖声明不能少**，兜底只是保险。
 - 🔴 `source.kind` 必须是 **v4 规范值 `plugin:whale_craft`**（v4 会话格式拒绝裸露的 `'plugin'`；宿主对 source 原样透传）——2026-10-04 按 PR #2（@swan3146）的真机实验 + 宿主 `dsh-session-format-v3-to-v4` 源码核实。
 
-## 7. `src/config.mjs` —— 配置 + preset 规划
+## 7. `src/config/config.mjs` —— 配置 + preset 规划
 
 ### DEFAULT_CONFIG（键 → 默认 → 含义）
 
@@ -105,7 +105,7 @@
 - `legacyWorkspaceAgentsMd()` 读取旧版全局配置中明确保存的布尔值，供工作区首次建档使用。
 - `resolveStateDir`：`WHALE_CRAFT_STATE_DIR` → `WHALE_CRAFT_DIR`+whaleDir → 官方 `resolveDshHome()`（显式路径 / `$DSH_HOME` / `~/.dsh`）下的 `whale_craft`。`core.mjs` 的默认日志根也复用同一官方 helper，不再自行复制解析规则。
 
-## 8. `src/accounts.mjs` —— 账户与凭据
+## 8. `src/config/accounts.mjs` —— 账户与凭据
 
 - **存储分离**：元数据 `$DSH_HOME/whale_craft/accounts.json`；凭据（password/token/clientToken）**只进宿主凭据服务**（`ctx.credentials`，key=`whale-craft/<innerID>` → `$DSH_HOME/.credentials.yaml` owner-only）。凭据服务不可用 → **直接抛错拒绝，绝不降级写明文**（MC agent 手里有 read 工具）。
 - 类型：`offline` / `yggdrasil`（第三方皮肤站，authlib-injector 风格）/ microsoft（`add` 抛"暂不支持"）。
@@ -121,35 +121,35 @@
 - 非图片/文件卡片：宿主 `present`（MC 模式白名单已放行；guard 限制交付路径在本会话工作区）。
 - 没有"发布区/对外 URL"概念；旧的 `.express/` 用户文件不主动删除，也不再被插件读取或服务。
 
-## 10. `src/image.mjs` + `src/png.mjs` —— 图像
+## 10. `src/image/image.mjs` + `src/image/png.mjs` —— 图像
 
 - `image.mjs`：`sharp` 是**可选依赖**（`createRequire` 懒加载）；`imageEngineAvailable()/imageEngineError()`；缺失时 `need()` 抛"图像引擎不可用（sharp 解析失败：…）"，**不静默假装成功**。`ImageEngine`：`info` / `embed`（图片→data URI + `<image>` tag，引图进 SVG）/ `render`（SVG→PNG，density×scale，scale 夹 0.05-16）/ `grid`（≤64 张拼网格，**返回 SVG 文本**可继续编辑）/ `save`。
 - `png.mjs`：零依赖 RGBA8 PNG 编码器（color type 6、8bit、filter 0、deflate 9）；`encodePng(width,height,rgba)`。用途：`mc_map` 出真地形图时避免给宿主多加原生依赖。
 
-## 11. `src/lan.mjs` —— 局域网公告监听
+## 11. `src/minecraft/lan.mjs` —— 局域网公告监听
 
 - `LAN_BROADCAST={group:'224.0.2.60', port:4445}`；`parseLanBroadcast`（`[AD]…[/AD]` 取 1-65535 端口，`[MOTD]` 可选）。
 - `listenLanBroadcast({seconds=3})`：udp4 + reuseAddr 绑 4445 → `addMembership`（禁多播环境**静默降级**为只听本机广播）；按 `host+port` 去重；时长夹 [0.5, 15]s；**错误/超时全 resolve 空数组、绝不 reject**；`timer.unref`。**只被动听，不扫端口**（2026-09-18 砍掉扫网段）。
 
-## 12. `src/ping.mjs` —— STATUS ping
+## 12. `src/minecraft/ping.mjs` —— STATUS ping
 
 - 协议栈锚点：`requireFromMineflayer` 从 mineflayer 自己的依赖树 `require('minecraft-protocol')`（与 mc_connect 同栈同版本表）。
 - `parseAddress`（默认 25565；认 `host`、`host:port`、`[::1]:25565`；裸 IPv6 抛错）；`formatAddress`（**逆操作**：IPv6 加方括号、默认端口省略）；`flattenMotd`（拍平 + 去 `§` 色码）；`friendlyNetError`（ECONNREFUSED/ETIMEDOUT/ENOTFOUND/… → 人话；`unsupported protocol` → 建议手填 version）。
 - `statusPing({host, port, timeoutMs, fakeHost, version})`：**永不抛异常**（P0 教训：一切 reject/超时收敛成 `{ok:false, error, hint}`）。流程：不用上游 `mc.ping`（不暴露 client、超时 120s），用 `minecraft-protocol` 原语自建：握手（nextState=1）→ STATUS → `ping_start` → 收 `server_info` → 写 `ping` 量往返延迟 → 无论成败 `client.end()+socket.destroy()` 防挂 socket。硬超时夹 [1s,30s] 默认 5s；成功返回 `{ok:true, elapsedMs, handshakeMs, statusMs, latencyMs, version, protocol, players{online,max,sample≤12}, motd, motdRaw, hasFavicon}`。
 
-## 13b. `src/serverhistory.mjs` —— 「连接到MC」的服务器地址历史（全局）
+## 13b. `src/config/serverhistory.mjs` —— 「连接到MC」的服务器地址历史（全局）
 
 - 落盘 **`<状态目录>/servers.json`**（`$DSH_HOME/whale_craft/`）——**全局**，不按工作区；形态 `{version:1, recent:[addr…]}`。
 - `ServerHistory({dir})`：`list()` / `record(addr)`（**去重 + 最近优先 + 封顶 `MAX_SERVERS=20`**）/ `remove(addr)`；读宽容（坏文件按空跑）、写失败只记 `lastError`。
 - **只存地址字符串**（不存账户/凭据）。**只有手动点「连接」才 `record`**；局域网直连不记（调用方保证）。
 
-## 13c. `src/connect-prompt.mjs` —— 「连接到MC」注入的提示词
+## 13c. `src/prompt/connect-prompt.mjs` —— 「连接到MC」注入的提示词
 
 - `buildConnectPrompt({address, account, via})` → 英文正文（`via='lan'` 时追加"该地址在局域网、可能是临时的"一行）。
 - **追加插槽 `CONNECT_PROMPT_APPENDERS`**：`(ctx)=>string` 的数组，非空即按序追加（"因属性追加提示词"的扩展点，默认空）。
 - 可读版本同步在 `../dev-docs/prompt/quick/connect_to_mc.md`（**改一处要改两处**）。
 
-## 13d. `src/mcversion.mjs` —— MC 版本「在不在支持范围内」判定（2026-10-05）
+## 13d. `src/minecraft/mcversion.mjs` —— MC 版本「在不在支持范围内」判定（2026-10-05）
 
 - **口径**（用户 2026-10-05 拍板）：范围 = mineflayer `lib/version.js` 的 `testedVersions` **上下界**，中间版本按**数值**比；**快照一律不支持**；判不了返回 `null`（按支持处理）。不连服、无副作用。
 - `supportedRange()`：`{oldest, latest, tested[]}`（记忆化；读不到 mineflayer → null）。与 `core.mjs::libraryInfo` **同源**。
@@ -158,7 +158,7 @@
 - **两套规则都认**：经典 `1.21.11` 与**新 26.x 规则** `26.1`（26>1，序关系天然成立）；快照含老式 `25w46a`、新式 `26.3-snapshot-10`/`26.3-pre-2`、旧式 `1.21.4-pre1`。
 - 调用点：`index.js::probeLan`（局域网行加 `supported` 给前端）、`core.mjs::libraryInfo`（复用区间）。
 
-## 13. `src/wsconfig.mjs` —— 按工作区的配置
+## 13. `src/config/wsconfig.mjs` —— 按工作区的配置
 
 > 用户可以编辑 `<工作区>/.whale-craft/config.json` 来控制工作区根目录的 `AGENTS.md` 投递。
 
@@ -167,16 +167,16 @@
 - `migrate` 在文件缺失时创建配置，沿用明确保存的旧全局开关。已有配置保留原文。旧字段只用于区分工作区配置与旧版全局配置。
 - 保护：config.json 对 MC 模式 AI **可读不可写**（见 §15）。
 
-## 14. `src/protected.mjs` —— 受保护文件（可读不可写）
+## 14. `src/files/protected.mjs` —— 受保护文件（可读不可写）
 
 > 记忆根的 `AGENTS.md` 和 `config.json` 对 MC 模式 AI 只读。
 
 - `PROTECTED_FILES / isProtectedName`（根级、大小写不敏感）；`isProtectedPathArg(raw)`（guard 用：裸名 或 含 `.whale-craft`/`whale_craft` 段的路径；嵌套记忆文件如 `_global/config.json` 不算）。
 - `WRITE_FILE_TOOLS=/^(write|edit)$/i` 与 `rejectionText()` 供宿主文件工具 guard 使用。
-- `CREDENTIAL_PATH_RE`（`\.credentials`/`credentials.yaml`/`.dsh`）与 `SECRETS_DIR_RE`（`secrets/`）：凭据相关路径判定，**guard 与 `mc_kit_fs`（src/fsops.mjs）共用一份**（2026-10-08 从 guard 的两个内联正则提取）。
+- `CREDENTIAL_PATH_RE`（`\.credentials`/`credentials.yaml`/`.dsh`）与 `SECRETS_DIR_RE`（`secrets/`）：凭据相关路径判定，**guard 与 `mc_kit_fs`（src/files/fsops.mjs）共用一份**（2026-10-08 从 guard 的两个内联正则提取）。
 - guard（index.js）对文件工具用它 + **解析到记忆根后正好是该文件**的二次判定（绝对路径不一定含 `.whale-craft` 段也照样判定）。
 
-## 15b. `src/fsops.mjs` —— `mc_kit_fs` 的文件系统操作（2026-10-08）
+## 15b. `src/files/fsops.mjs` —— `mc_kit_fs` 的文件系统操作（2026-10-08）
 
 > 补宿主没有的"删文件/删目录、复制/移动（含二进制）、建目录"。**纯函数、只吃路径**（沙箱根 `root` + 基准 `base`），便于自检单测。
 
@@ -189,16 +189,16 @@
 - **错误一律中文**：本模块把系统错误码译成人话（`ENOENT:不存在`…），**不透出 Node/Windows 本地化原文**。
 - **双层防线**：工具态（本模块，权威）+ guard（index.js ③′，MC 模式第二道锁，沙箱=记忆根，路径比较同样大小写不敏感）。
 
-## 15c. `src/webfetch.mjs` —— `mc_kit_web_fetch` 的渲染（2026-10-08）
+## 15c. `src/web/webfetch.mjs` —— `mc_kit_web_fetch` 的渲染（2026-10-08）
 
-> 补宿主 `web_fetch`（MC 模式被关掉）。**本模块不碰网络**：网络全在 `src/webget.mjs`（见 §15d），本模块只做"结果 → 模型可见文本"。
+> 补宿主 `web_fetch`（MC 模式被关掉）。**本模块不碰网络**：网络全在 `src/web/webget.mjs`（见 §15d），本模块只做"结果 → 模型可见文本"。
 
 - `EXTERNAL_WEB_CONTENT_NOTICE` / `TRUNCATION_FOOTER` / `WEB_FETCH_MAX_OUTPUT_CHARS=200000`：**逐字照抄**宿主 `@deepseek-ai/dsh-tool-web`（尾注含 `\n\n` 共 78 字符，宿主按 78 硬编码，这里按长度算）。
 - `renderFetchText(result, maxChars)`：输出形态与宿主一致 —— `Fetched <url> (HTTP <status>)` + 空行 + 反注入声明 + 空行 + 正文（+ 截断尾注）。截断语义也照抄：正文先按上限切一刀（`sourceTruncated`），整串仍超上限则**优先保住尾部那句"换个更具体的 URL"**（上限 < 尾注长度时退化成直接切）。
 - `htmlToMarkdown(html)`：**轻量、无依赖、单遍正则**（不用 turndown）——标题 `#`、列表 `- `、链接 `[t](u)`、图片 `![a](u)`、块级标签/`<br>`→换行；`script/style/noscript/svg/iframe/textarea/head/title` 连内容整段丢（不把脚本喂给模型）；`decodeEntities` 解命名/十进制/十六进制实体；最后收敛空白。⚠️ **有意与宿主不同的一处**：复杂嵌套/表格不如 turndown 保真（用户 2026-10-08 定的取舍：不为此引 turndown —— CJS 依赖树在宿主编译器上踩过 `failed to import`）。
 - 自检：`hostAllowed`（在 `config.mjs`）与渲染的纯函数单测在 selfcheck「网页抓取」段（16 例域名匹配 + HTML 转换 + 首行/声明/截断/上限 + 错误翻译）。
 
-## 15d. `src/webget.mjs` —— `mc_kit_web_fetch` 的**唯一出网口**（2026-10-08）
+## 15d. `src/web/webget.mjs` —— `mc_kit_web_fetch` 的**唯一出网口**（2026-10-08）
 
 > 2026-10-08 用户定："**全改成自己的可控逻辑，宿主的强关联就不要了**" —— 文本与图片都走这里，**不再经宿主 `ctx.web`**。
 > 换来：一次请求（按真实 Content-Type 判型）、不依赖宿主 `web` 服务、类型判定精确；代价：charset / 解压 / 分类 / 上限都自己扛，且**没有代理支持**（宿主 provider 有 `proxyRouteFor`）。
@@ -213,7 +213,7 @@
   - 🔴 **踩过的坑（真机卡死，自检的本地服务用例抓到）**：`requestOnce` 里"响应到达"只能有**一个**处理点（回调里判完 `Content-Length` 再 `resolve`）。曾经把 `resolve` 当请求回调、**另**挂 `req.on('response')` 判长度 —— 超限时 `destroy()` 掉的正是**已经 resolve 出去的那个响应**，随后读 body 的 await **永不 settle**。`readBody` 另有 `close` 兜底（流被提前关掉也必须 settle）。
 - 测试缝（照宿主同款）：`lookup` / `assertPublic` 可注入 —— selfcheck 用它对着**本机 http 服务**跑通链路（本机是私网地址，正常路径会拒，注入后才走得到）。
 
-## 15. `src/tool-def.mjs` —— 工具定义（宿主优先 + 内置兜底）
+## 15. `src/host/tool-def.mjs` —— 工具定义（宿主优先 + 内置兜底）
 
 > 2026-10-04（GitHub issue #5）：`index.js` 顶层曾**静态** import 两个 optional peer（`@deepseek-ai/dsh-tools` / `schemastery`）⇒ 干净安装 / 官方 dsh-desktop 上模块**链接期**失败，宿主只报一句 `failed to import`。本模块沿用 `user-message.mjs` 的同款模式（宿主优先、内置兜底、`kind()` 诊断）。
 
@@ -222,9 +222,9 @@
 - 内置 validator：宿主 `validateJsonSchemaValue` 的子集，违规文案/路径逐字对齐（`"arguments" must be an object` 等）；违规抛 `BuiltinToolArgsError`（name=`ToolArgsError`、code=`INVALID_ARGS`）。⚠️ 它不是宿主 `HarnessError` 子类（拿不到宿主类）——宿主显示层会退化成通用错误，文案保持一致（任务书认可的退化）。
 - 自检：段 A 直接与宿主编译器对拍；段 B 用 `tools/no-host-init.mjs`（module.register 解析钩子）屏蔽两个包，子进程**整树自检** + 35 个工具注册形状**逐字比对**。CI 另有 `tools/check-standalone-import.mjs`（干净安装 import 回归；改回静态 import 必红）。
 
-## 16b. `src/resolver-shim.mjs` —— 宿主解析器兜底（绕过 DSH rc.2 的 bug；2026-10-06）
+## 16b. `src/host/resolver-shim.mjs` —— 宿主解析器兜底（绕过 DSH rc.2 的 bug；2026-10-06）
 
-> **纯副作用模块**（无导出）：`index.js` 的**第一条 import**，必须排在 `./src/core.mjs`（→ mineflayer）之前（ESM 按 import 顺序求值）。事故档案见 [history.md](history.md) F14。
+> **纯副作用模块**（无导出）：`index.js` 的**第一条 import**，必须排在 `./src/minecraft/core.mjs`（→ mineflayer）之前（ESM 按 import 顺序求值）。事故档案见 [history.md](history.md) F14。
 
 - **症状**：从 npm/registry 安装（**非 link**）的插件一律 `failed to import`、整个不激活；link 调试正常。
 - **根因**：宿主 `dsh-app-boot` 的 `ResolutionRouter.routeScoped` 对 **link 层提前 `routeLinked` 返回**、**非 link 层**才走 `for (const p of createRequire(parent).resolve.paths(name))`；`readable-stream@4` 的 `require('process/')`（尾部斜杠）使 `resolve.paths` 返回 **null** ⇒ `for...of null` 抛 `TypeError`。插件加载 mineflayer（依赖链含 readable-stream）时即炸。

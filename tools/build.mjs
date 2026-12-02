@@ -17,7 +17,7 @@ const promptPath = join('dev-docs', 'prompt-translated', 'segments')
 cpSync(join(root, promptPath), join(dist, promptPath), { recursive: true })
 
 if (!existsSync(join(dist, 'index.js'))) throw new Error('TypeScript 构建未生成发布入口 dist/index.js')
-const { loadPromptSegments } = await import(pathToFileURL(join(dist, 'src', 'prompt-segments.js')).href)
+const { loadPromptSegments } = await import(pathToFileURL(join(dist, 'src', 'prompt', 'prompt-segments.js')).href)
 loadPromptSegments(pathToFileURL(join(dist, promptPath) + '/'))
 
 console.log('✅ 发布构建完成：dist/ 入口、运行模块、声明文件与 source map 均已生成')

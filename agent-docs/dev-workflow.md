@@ -54,7 +54,7 @@ npm run dev:stop              # 按 pidfile 停实例
 - **只用可擦除语法**：禁止 `enum`、`namespace`、参数属性等需要转译才能运行的语法；`erasableSyntaxOnly` 会在类型检查时拦截。TS 内部相对导入写真实 `.ts` 后缀，构建时由 `rewriteRelativeImportExtensions` 改写为 `.js`。
 - **共享类型**：通用 JSON、坐标、游戏会话、看门狗事件与工具执行上下文先集中在 `src/types.ts`；迁移旧模块时再按领域拆分，避免先造一个巨型类型文件。
 
-- **改 `src/core.mjs` 等大文件后必跑 `check-core`**：它抓"私有方法失联"——少换行会让 V8 提前结束 class，报误导性的 `Private field must be declared…`，整树加载失败；`config.mjs` 两行粘连只有动态 import 才炸。失败 `exit 1`。
+- **改 `src/minecraft/core.mjs` 等大文件后必跑 `check-core`**：它抓"私有方法失联"——少换行会让 V8 提前结束 class，报误导性的 `Private field must be declared…`，整树加载失败；`config.mjs` 两行粘连只有动态 import 才炸。失败 `exit 1`。
 - 提交/发版前 `npm run check` 必须全绿（CI 直接跑；`prepublishOnly` 只在绕过脚本裸跑 `npm publish` 时兜底 —— 官方两条发布路径都带 `--ignore-scripts`，不会再跑第二遍）。
 
 ## 3. `tools/dev.mjs` 细节
@@ -97,7 +97,7 @@ npm run dev:stop              # 按 pidfile 停实例
 
 宿主之外，这两个依赖也直接决定"能不能连上某个版本"，升级后逐项自查：
 
-- **`wrapMovementTickEnd`（`src/core.mjs`）是否仍必要**：它是对上游 [mineflayer#4189](https://github.com/PrismarineJS/mineflayer/issues/4189) 的补丁。上游一旦在 tick 循环里自己发 `client_tick_end`，这层就该删（见 [history.md](history.md) §2 D7 与 §4 待办），别留成永久兼容层。
+- **`wrapMovementTickEnd`（`src/minecraft/core.mjs`）是否仍必要**：它是对上游 [mineflayer#4189](https://github.com/PrismarineJS/mineflayer/issues/4189) 的补丁。上游一旦在 tick 循环里自己发 `client_tick_end`，这层就该删（见 [history.md](history.md) §2 D7 与 §4 待办），别留成永久兼容层。
 - **它是否仍生效**：判定逻辑读的是 `minecraft-data` 内部结构（`protocol.play.toServer.types.packet…mappings`），且整段包在 `catch {}` 里——**结构一变就静默不发包、不报错**。升级后必须跑 `node selfcheck.mjs`，看那 3 条 `tick_end：…` 断言是否仍在、是否仍绿。
 - **新增版本数据要"先查后发"**：确认 `mcData(协议号)` 非 null、且当前 `play/toServer` 映射里确实有目标包名，才谈"支持某新版本"；否则宁可不发（protodef 对未知包名会静默编码成 id=0，曾把 `player_input` 写成 `accept_teleportation` → 秒踢，见 D1）。
 - **`presets/*.patch.yml` 的 `name:` 能否解析**：宿主升级会删/改工具子路径（F24 的事故）。改完 preset 或升级 DSH 后，把里面所有 `name:` 逐个 `require.resolve` 一遍。

@@ -1,5 +1,5 @@
 // -*- coding: utf-8 -*-
-import type { GameSessionId } from './types.ts'
+import type { GameSessionId } from '../types.ts'
 
 export type GameSessionCloseKind =
   | 'assistant-disconnect'

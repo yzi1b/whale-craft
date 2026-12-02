@@ -6,8 +6,8 @@
  * 宿主 job、定时 tick、提醒间隔合并，以及插件 notice 投递。
  */
 
-import { userMessage } from './user-message.mjs'
-import type { WatchdogEvent } from './types.ts'
+import { userMessage } from '../host/user-message.mjs'
+import type { WatchdogEvent } from '../types.ts'
 
 interface WatchdogAgent {
   id?: string

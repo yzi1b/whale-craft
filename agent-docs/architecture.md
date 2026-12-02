@@ -13,7 +13,7 @@ whale_craft 是**标准 DSH 插件**（两半端）：
 
 - `cordis.patch.yml` 内容就一件事：`insert: - id: whale_craft / name: whale_craft`（2026-10-02 起连 config 块也去掉了——`autoConnect` 是 0.1 时代的死配置）。
 - `index.js` 导出 `name='whale_craft'`、`inject=['webServer','tools']`、`Config`（schemastery schema；**宿主拿不到 schemastery 时不导出**，`apply` 自己兜默认值——见 [src-modules.md §16](src-modules.md)）、`apply(ctx, config)`。
-  - 两个宿主包（`@deepseek-ai/dsh-tools` / `schemastery`）都是 **optional 且可缺省**：顶层不做静态 import（那会让干净安装/官方 desktop 在链接期就 `failed to import`，issue #5）；`defineTool` 走 `src/tool-def.mjs` 的宿主优先/内置兜底。
+  - 两个宿主包（`@deepseek-ai/dsh-tools` / `schemastery`）都是 **optional 且可缺省**：顶层不做静态 import（那会让干净安装/官方 desktop 在链接期就 `failed to import`，issue #5）；`defineTool` 走 `src/host/tool-def.mjs` 的宿主优先/内置兜底。
 - **host 半端不热重载**（装/改后要重启 DSH）；**client bundle 是 HMR 热更**的。
 - 浏览器端入口协议：`window.__ModuleLoader__.load({ id:'whale_craft', factory(require){...} })`，`apply(ctx)` 往 `slots` 注册三个插槽。
 
@@ -29,7 +29,7 @@ DSH host 进程
    ├─ McRegistry            agentId → McSession
    │   └─ McSession         McBot + events[]（≤200 条）+ GameSession + selectedAccount
    │       ├─ GameSession   Watchdog + WatchdogEngine + scene/focus（严格一对一）
-   │       └─ McBot         src/core.mjs：mineflayer 实例（一个游戏角色）
+   │       └─ McBot         src/minecraft/core.mjs：mineflayer 实例（一个游戏角色）
    ├─ 工具注册（37 个）      mc_* 28 / mc_kit_* 4 / mc_admin_* 1 / mc_debug_* 4，全部经 asTool()
    ├─ HTTP（webServer）
    │   └─ /api/mc/*                     状态/停止/设置（账户/全局配置/preset 名单）
@@ -63,11 +63,11 @@ DSH host 进程
 
 - **单实例锁**：连服期间 `$DSH_HOME/whale_craft/.instance.<会话>.json`（`lockDir = stateDir`，不写包目录）。
 
-## 4. 游戏侧核心：`McBot`（src/core.mjs）
+## 4. 游戏侧核心：`McBot`（src/minecraft/core.mjs）
 
 详见 [src-modules.md §1](src-modules.md)。要点：
 
-- `connect({host, port, auth, onAuth})`：`auth` 是唯一凭据入口（`{mode:'offline'|'yggdrasil',...}`，绝不出现在返回值）；**版本永远自动探测**，版本不受支持则**建连期间快速失败 + 明确错误**（`src/mcversion.mjs`；`error`/`end` 快速失败，不干等超时）；**顶号**（"already connected"且建连 <9s）最多重试 4 次；失败**保留原连接**。（2026-10-05：`subserver`/`version` 参数已删）
+- `connect({host, port, auth, onAuth})`：`auth` 是唯一凭据入口（`{mode:'offline'|'yggdrasil',...}`，绝不出现在返回值）；**版本永远自动探测**，版本不受支持则**建连期间快速失败 + 明确错误**（`src/minecraft/mcversion.mjs`；`error`/`end` 快速失败，不干等超时）；**顶号**（"already connected"且建连 <9s）最多重试 4 次；失败**保留原连接**。（2026-10-05：`subserver`/`version` 参数已删）
 - 自动重连：只对网络断开执行，固定等待 1s、最多 3 次；被踢/认证失败直接结束游戏会话。`offline` payload 为 `{sub, reason, willReconnect, at}`。
 - 事件：`spawn / offline / reconnect / death / damage / chat / system` + 观察器 `playerJoin / playerLeave / teleport / pushed / pickup`。`pushed` 由配置的 `minDistance` 过滤，并以不可精简的 `once` 修饰按静默窗口分轮；`pickup.items` 按同名物品合并为 `名称*数量`。`chat` 的识别覆盖 signed（`player_chat` 包）、unsigned、**以及被服务端塞进 system 位置的玩家聊天**（`#playerChatFrom` 兜底正则 `/^\s*<who>\s*text$/`）。
 - **按键上报层已移除（2026-10-02）**：原先为 26.2 加的 `player_input` 兼容层（含"先查后发"护栏）整体撤掉——上游还连不了 26.2（mineflayer 4.39.0 只到 26.1；minecraft-data 3.117.0 只有元数据、无数据目录）。将来重建的注意事项见 [history.md](history.md)（D1 / F10）。
@@ -84,7 +84,7 @@ DSH host 进程
 
 完整注入流程（0.1.7 定格的顺序，每一步都有事故背书）：
 
-1. `McSession.ensureWired()` 把事实交给唯一的 `WatchdogEngine.observe()`；引擎按 `src/watchdog-catalog.ts` 的事件和修饰器配置决定记录、延迟与唤醒；
+1. `McSession.ensureWired()` 把事实交给唯一的 `WatchdogEngine.observe()`；引擎按 `src/session/watchdog-catalog.ts` 的事件和修饰器配置决定记录、延迟与唤醒；
 2. 延迟事件由 `WatchdogEngine.tick()` 冲刷；命中唤醒后交给 `Watchdog.notifyEvent()`，再按全局 `minInterval` 合并相邻提醒；
 3. 若当前工具是 `mc_watchdog_wait`，先由 `Watchdog.interruptWait()` 结算等待、释放 step 边界；这一步不受 `interruptLevel` 限制，也不读写打断冷却；
 4. 优先 `agent.steer(userMessage(...))`（运行中 = 下一步插话；空闲 = 起一轮 = 唤醒）；`steer` 不可用时兜底 `sessionController.prompt({mode:'steer'}, promptSignal)` —— **promptSignal 必传**（`sessionController.prompt` 是 @Remote 签名，不传会 `throwIfAborted` 炸）；
@@ -104,11 +104,11 @@ DSH host 进程
 | 2 | 英文内置片段（按译稿索引顺序合成一条提示行） | 始终启用 |
 
 - **挂载点**：`agent/pre-step` waterfall（放行前**必须 `next()`**），把提示行改写进 `decision.messages` 的**本步最前**（不能塞 `inbox.nextStep` —— 宿主 `preStep()` 先 `inbox.claim()` 再跑瀑布，塞队列会晚一步）。
-- **片段对账**由 `src/prompt-segments.ts` 实现。用户消息或用户点击连接按钮触发环境比较。环境指纹变化时，从 `session.deriveMessages()` 收集可见片段的命名空间与正文哈希。前驱也必须在可见上下文里。
+- **片段对账**由 `src/prompt/prompt-segments.ts` 实现。用户消息或用户点击连接按钮触发环境比较。环境指纹变化时，从 `session.deriveMessages()` 收集可见片段的命名空间与正文哈希。前驱也必须在可见上下文里。
 - **压缩补投**在 `compaction/end` 发布完成后补齐丢失的独立片段。宿主发布会话事件时禁止重入 append，因此在微任务中追加；`agent/pre-step` 也会检查有无未处理的压缩。详细契约见 [片段提示词注入系统](../dev-docs/prompt-system/prompt-segment.md)。
 - **文件提示去重**使用 `noticeLedger`、会话日志回读和 inbox 队列检查。切出 MC 模式时清理尚未投递的规则提示。已进入可见上下文的内置片段仍参与去重。
-- **受保护文件对 MC 模式 AI 只读**。宿主文件工具 guard 和 `mc_kit_fs` 共用 `src/protected.mjs` 判断 `AGENTS.md` 和 `config.json`。
-- **消息构造**走 `src/user-message.mjs`：宿主 `@deepseek-ai/dsh-llm` 的 `createUserMessage` 优先、拿不到用自带等价实现 —— 因为该包曾漏进依赖声明，导致"工具都在、提示词全无"（详见 [history.md](history.md)）。
+- **受保护文件对 MC 模式 AI 只读**。宿主文件工具 guard 和 `mc_kit_fs` 共用 `src/files/protected.mjs` 判断 `AGENTS.md` 和 `config.json`。
+- **消息构造**走 `src/host/user-message.mjs`：宿主 `@deepseek-ai/dsh-llm` 的 `createUserMessage` 优先、拿不到用自带等价实现 —— 因为该包曾漏进依赖声明，导致"工具都在、提示词全无"（详见 [history.md](history.md)）。
 
 ## 7. MC模式 / MC+模式 与权限隔离（三档）
 
@@ -173,7 +173,7 @@ kind 变化先 release 再套新）：
 | POST `/api/mc/branch-plus` | 「创建MC+分支」：**fork 一条分支 + 把新会话改成 MC+**（`{sessionId, messageId}`；`messageId` 反查 `atSeq` 对齐原生落点）。见下 |
 
 - **设置类 API 的错误形态统一 200 + `{ok:false, error, needUserAction?, hint?}`**（前端 `apiFetch` 要求 `payload.ok===true`）。
-- **「连接到MC」的注入时机（2026-10-04）**：`/api/mc/connect` 只**注入 + 唤醒**——`agent.steer(message)`（空闲起一轮、运行中插话）。正文由 `src/connect-prompt.mjs` 组装（追加插槽 `CONNECT_PROMPT_APPENDERS`）。历史只记 `via!=='lan'` 的地址（`src/serverhistory.mjs`，全局 `servers.json`）。
+- **「连接到MC」的注入时机（2026-10-04）**：`/api/mc/connect` 只**注入 + 唤醒**——`agent.steer(message)`（空闲起一轮、运行中插话）。正文由 `src/prompt/connect-prompt.mjs` 组装（追加插槽 `CONNECT_PROMPT_APPENDERS`）。历史只记 `via!=='lan'` 的地址（`src/config/serverhistory.mjs`，全局 `servers.json`）。
   ⚠️ **对话中**用插件提示行（`source.kind='plugin:whale_craft'` + notice，**绝不冒充用户**）；**新对话页**（`asUser:true`）改用**玩家消息**（`kind:'user'` + 正文前 `[system] `）——用户明确要求的例外，因为在全新会话里插件提示行不触发那一轮。
 - **「创建MC+分支」的改模式机制（2026-10-05）**：`POST /api/mc/branch-plus` 在宿主侧做三件事——
   ① `ctx.get('sessionController').fork({sessionId, atSeq})`；② 把新会话的 preset 改成 `minecraft-plus`；

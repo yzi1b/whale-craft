@@ -1,5 +1,5 @@
 // -*- coding: utf-8 -*-
-import type { JsonObject, WatchdogEvent } from './types.ts'
+import type { JsonObject, WatchdogEvent } from '../types.ts'
 import { cloneWatchdogDefaults, watchdogModifierTraits, type WatchdogConfig, type WatchdogEventName } from './watchdog-catalog.ts'
 
 type ModifierPayload = JsonObject | true

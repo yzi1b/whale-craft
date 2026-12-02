@@ -31,7 +31,7 @@ whale_craft 是 DSH（DeepSeek Harness）原生插件：把无头 Minecraft 机�
 3. 🔴 **任何可能永不 settle 的 await 必须套 `withTimeout`/`raceAbort`**（mineflayer 的 dig/place/equip 等要等服务端 ack）。宿主无法硬中断，一个卡住的工具会让整轮 turn 失效。
 4. 🔴 **工具必须用 `asTool()` 注册**；返回值里混进 Vec3 类实例会让宿主报 "not lossless JSON"，整条工具失败。
 5. 🔴 **唤醒/通知一律走"插件提示行"**（`source.kind='plugin'`/`form='notice'`），不许冒充用户来源；看门狗注入前必须先 `interruptWait()`。
-6. **新模块一律使用 TypeScript**，并只用 Node 可原生擦除的类型语法；改 `src/core.mjs` / `src/config.mjs` 等旧大文件后仍必跑 `node tools/check-core.mjs`。
+6. **新模块一律使用 TypeScript**，并只用 Node 可原生擦除的类型语法；改 `src/minecraft/core.mjs` / `src/config/config.mjs` 等旧大文件后仍必跑 `node tools/check-core.mjs`。
 7. 仓库统一 **LF 行尾**（`.gitattributes`）—— 自检里有大量按行匹配的断言，行尾漂移会红。
 
 > 完整铁律（含事件队列唯一写入方、workflow scope 坑等）见 `agent-docs/README.md`。
@@ -53,8 +53,7 @@ npm run check                 # = typecheck + check-core + selfcheck + build
 | --- | --- |
 | `index.js` | host 半端入口：`apply()` 装配一切（会话/看门狗/38 个工具/HTTP/提示词注入/权限策略） |
 | `client.js` | 浏览器半端 bundle（手写 factory，无构建步骤，HMR 热更） |
-| `src/*.ts` | 新模块及逐步迁移后的模块；共享类型从 `src/types.ts` 起步 |
-| `src/*.mjs` | 逐步迁移中的旧协作模块（core = mineflayer 封装，**不依赖 DSH**） |
+| `src/` | 按职责分目录，目录地图见内部文档；共享类型在 `src/types.ts` |
 | `presets/*.patch.yml` | 「MC模式」「MC+模式」两个 preset 的声明式定义 |
 | `selfcheck.mjs` | 600+ 条离线断言：假 ctx 加载**真** `apply()`，不连 MC |
 | `tools/` | `check-core.mjs`（静态检查）、`dev.mjs`（隔离调试实例） |

@@ -3,7 +3,7 @@
 
 上游分析：https://github.com/PrismarineJS/mineflayer/issues/4189
 
-`src/core.mjs` 的 `wrapMovementTickEnd(bot)` 在每次 `mineflayer.createBot()` 后安装到新 client：
+`src/minecraft/core.mjs` 的 `wrapMovementTickEnd(bot)` 在每次 `mineflayer.createBot()` 后安装到新 client：
 
 - 原 `write` 成功返回后，针对 `position`、`position_look`、`look`、`flying` 追加 `tick_end` 空包；保留原返回值和原包异常。补包异常被兜底。
 - 按发包时的 `client.version` 查询 mineflayer 同依赖树的 minecraft-data；自动探测完成后版本改变会重新判定，不在 createBot 返回时固定能力。

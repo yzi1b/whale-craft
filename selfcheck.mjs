@@ -44,7 +44,7 @@ const eventHandlers = []       // ctx.on 注册的事件（agent/created 等）
 const presetByCtx = new Map()  // 模拟宿主 agentPresets：agent.ctx → preset id
 // ── 超时保护单元验证（"停不下来"根因修复的核心机制）──
 console.log('--- withTimeout / raceAbort 单元验证 ---')
-const { withTimeout, raceAbort } = await import('./src/core.mjs')
+const { withTimeout, raceAbort } = await import('./src/minecraft/core.mjs')
 
 const never = new Promise(() => {})           // 永不 settle：模拟服务端不回 ack
 const t0 = Date.now()
@@ -129,7 +129,7 @@ const fakeCtx = {
 }
 
 const mod = await import('./index.js')
-const toolDef = await import('./src/tool-def.mjs')
+const toolDef = await import('./src/host/tool-def.mjs')
 console.log('插件导出:', Object.keys(mod).join(', '))
 console.log(`工具定义来源: toolDefKind()=${toolDef.toolDefKind()}${toolDef.loadNote ? '（' + toolDef.loadNote + '）' : ''}`)
 
@@ -197,7 +197,7 @@ console.log('\n--- 工具面（share 移除 / present 接入）---')
     console.log(`  ${!!wf ? '✅' : '❌'} mc_kit_web_fetch 已注册（抓网页转文本；宿主 web_fetch 在 MC 模式被我们关掉，这个补位）`)
     console.log(`  ${wfNames.length === 3 && wfNames[0] === 'url' && wfRequired.length === 1 && wfRequired[0] === 'url' && wfParams.url?.type === 'string' && wfParams.reply?.type === 'boolean' && wfParams.dist?.type === 'string' ? '✅' : '❌'} 🔴 参数 = 宿主的 url + 我们自己加的 reply/dist（实际 ${JSON.stringify(wfNames)}，required=${JSON.stringify(wfRequired)}）`)
   console.log(`  ${/MC_WEB_FETCH_TOOL = 'mc_kit_web_fetch'/.test(codeOnly) && /await fetchUrl\(raw, \{ signal: exec\?\.signal \}\)/.test(codeOnly) && !/ctx\.get\('web'\)/.test(codeOnly) ? '✅' : '❌'} 🔴 抓取**全自研**：只走自己的 fetchUrl，不经宿主 ctx.web（用户 2026-10-08 定）`)
-  console.log(`  ${/renderFetchText\(\{/.test(codeOnly) && /WEB_FETCH_MAX_OUTPUT_CHARS\)/.test(codeOnly) && /from '\.\/src\/webfetch\.mjs'/.test(codeOnly) ? '✅' : '❌'} 输出交给 src/webfetch.mjs 渲染（形态照抄宿主 web_fetch）`)
+  console.log(`  ${/renderFetchText\(\{/.test(codeOnly) && /WEB_FETCH_MAX_OUTPUT_CHARS\)/.test(codeOnly) && /from '\.\/src\/web\/webfetch\.mjs'/.test(codeOnly) ? '✅' : '❌'} 输出交给 src/web/webfetch.mjs 渲染（形态照抄宿主 web_fetch）`)
     console.log(`  ${/n === MC_WEB_FETCH_TOOL && !pluginConfig\.webFetchEnabled/.test(codeOnly) && /name === MC_WEB_FETCH_TOOL/.test(codeOnly) && /webFetchAllowedFor/.test(codeOnly) ? '✅' : '❌'} 🔴 mc_kit_web_fetch 受 webFetchEnabled + 域名表门控（白名单 + guard 两处）`)
   }
   console.log(`  ${!tools.has('mc_kit_memory') ? '✅' : '❌'} 🔴 mc_kit_memory 已移除（长期记忆改走宿主文件工具；索引自动注入也已移除）`)
@@ -315,7 +315,7 @@ console.log('\n--- 看门狗 v2 ---')
   // 以前 core **根本不发**"断线"事件：看门狗还挂着、状态条照旧写"在游戏中"（配合旧的
   // online 只看 bot.entity）、AI 要等下次调工具才撞上"不在线"。这里把三处一起钉住。
   {
-    const { McBot } = await import('./src/core.mjs')
+    const { McBot } = await import('./src/minecraft/core.mjs')
     const { readFileSync } = await import('node:fs')
 
     // 真 socket 断开 → core 必须发出 offline（不是只在日志里写一行）
@@ -345,12 +345,12 @@ console.log('\n--- 看门狗 v2 ---')
     const cliSrc = readFileSync(new URL('./client.js', import.meta.url), 'utf8')
     console.log(`  ${/正在重连/.test(cliSrc) && /data-mc-reconnecting/.test(cliSrc) ? '✅' : '❌'} 🔴 状态条会显示"重连中…"（不再假装在游戏中）`)
     // 「断线期」标记的生命周期：掉线时置位、**真重连成功**才清（只看 reconnecting 会在尝试连接的 45s 里退回"未上线"）
-    const coreSrc3 = readFileSync(new URL('./src/core.mjs', import.meta.url), 'utf8')
+    const coreSrc3 = readFileSync(new URL('./src/minecraft/core.mjs', import.meta.url), 'utf8')
     console.log(`  ${/if \(willReconnect\) this\.reconnectPending = true/.test(coreSrc3) && /this\.reconnectPending = false/.test(coreSrc3) ? '✅' : '❌'} 🔴 断线期标记：掉线置位 →（重连成功 / 手动进服）才清`)
   }
 
   const { readFileSync: readWatchdogSource, existsSync: oldWaitExists } = await import('node:fs')
-  const watchdogSource = readWatchdogSource(new URL('./src/watchdog.ts', import.meta.url), 'utf8')
+  const watchdogSource = readWatchdogSource(new URL('./src/session/watchdog.ts', import.meta.url), 'utf8')
   console.log(`  ${/watchdogEngine\?\.config\['harness\.heartbeat'\]/.test(watchdogSource) ? '✅' : '❌'} 看门狗挂载日志读取事件引擎心跳配置`)
   console.log(`  ${!oldWaitExists(new URL('./src/wait.mjs', import.meta.url)) && !/waitForEvents|sess\.events/.test(watchdogSource) ? '✅' : '❌'} 旧事件队列阻塞等待已删除；现代等待只绑定 Watchdog`)
 
@@ -422,7 +422,7 @@ for (const [label, args, want] of [
 
 // mc_sequence：动作没有抛错但明确返回失败，也必须按失败步骤处理
 {
-  const { McBot } = await import('./src/core.mjs')
+  const { McBot } = await import('./src/minecraft/core.mjs')
   const bot = new McBot({ instanceId: 'selftest-sequence-result' })
   bot.bot = { game: { gameMode: 'creative' } }
   bot.flyTo = async () => ({ arrived: false, distance: 8, note: '服务端拒绝位移' })
@@ -657,7 +657,7 @@ console.log('\n--- 状态条停止：只关闭游戏会话并投递结束提示 
 // McBot.disconnect 单元验证：**先优雅退出，走不掉才强断**
 console.log('\n--- disconnect：优雅优先 / 强断兜底 ---')
 {
-  const { McBot } = await import('./src/core.mjs')
+  const { McBot } = await import('./src/minecraft/core.mjs')
   const mk = (b) => { const bot = new McBot({ instanceId: 'sc-disc-' + Math.random().toString(36).slice(2, 7) }); bot.bot = b; return bot }
 
   // ① 优雅：quit 之后自己 emit('end')
@@ -685,7 +685,7 @@ console.log('\n--- disconnect：优雅优先 / 强断兜底 ---')
 // 单实例锁文件不许写进插件包目录（与日志同一条理由：装进 node_modules 后可能只读、升级会被覆盖）
 console.log('\n--- 会话锁文件落点 ---')
 {
-  const { McBot } = await import('./src/core.mjs')
+  const { McBot } = await import('./src/minecraft/core.mjs')
   const { join, isAbsolute } = await import('node:path')
   const lockDir = 'C:\\Users\\x\\.dsh\\whale_craft'
   const withDir = new McBot({ instanceId: 'sess-A', lockDir })
@@ -743,7 +743,7 @@ console.log('\n--- 设置 HTTP：真路由 / 信任栅栏 ---')
 // 这条链路（说话 → chat 事件 → 看门狗 mention）必须断言在**真实实现**上，所以走公开的 wireChatEvents()。
 console.log('\n--- 聊天识别（未签名 system_chat 也要算玩家说话）---')
 {
-  const { McBot } = await import('./src/core.mjs')
+  const { McBot } = await import('./src/minecraft/core.mjs')
   const { EventEmitter } = await import('node:events')
   const mkChatBot = (username = 'Test_Bot') => {
     const bot = new EventEmitter()
@@ -848,9 +848,9 @@ console.log('\n--- 聊天识别（未签名 system_chat 也要算玩家说话）
   console.log(`  ${pushedMoves.length === 1 && pushedMoves[0].distance === 0.4 ? '✅' : '❌'} 真实水平非自主位移产出 pushed，距离只计 X/Z`)
   console.log(`  ${fallStarts.length === 1 && fallStarts[0].height === 2.6 && fallEnds.length === 1 && fallEnds[0].height === 3.6 && fallEnds[0].impactVelocityY === -0.8 ? '✅' : '❌'} physicsTick 达阈值产生一对 fallStart/fallEnd 并总结坠落`)
   const { readFileSync: readCoreSource } = await import('node:fs')
-  const coreSource = readCoreSource(new URL('./src/core.mjs', import.meta.url), 'utf8')
+  const coreSource = readCoreSource(new URL('./src/minecraft/core.mjs', import.meta.url), 'utf8')
   console.log(`  ${/async walkTo[\s\S]{0,700}this\._selfMovingAt = Date\.now\(\)/.test(coreSource) ? '✅' : '❌'} walkTo 持续标记自主移动，松键后采样不会误报`)
-  const { pickupPayload } = await import('./src/core.mjs')
+  const { pickupPayload } = await import('./src/minecraft/core.mjs')
   const pickup = pickupPayload(
     { pickupItemCount: 2 },
     { getDroppedItem: () => ({ name: 'diamond', count: 5, nbt: { value: { seed: { value: 7n } } }, components: [{ type: 'custom_data', data: { level: 3 } }] }) },
@@ -858,7 +858,7 @@ console.log('\n--- 聊天识别（未签名 system_chat 也要算玩家说话）
   console.log(`  ${pickup?.item === 'diamond' && pickup.count === 2 && pickup.data?.nbt?.value?.seed?.value === '7' && pickup.data?.components?.[0]?.type === 'custom_data' ? '✅' : '❌'} collect 载荷优先协议实际数量，并把 NBT/组件压成纯 JSON`)
   console.log(`  ${!/lastInv|#invSignature/.test(coreSource) && /_client\.on\('collect'/.test(coreSource) ? '✅' : '❌'} 拾取只走 collect 包，不保留背包轮询兜底`)
 
-  const { FallTracker } = await import('./src/fall-tracker.ts')
+  const { FallTracker } = await import('./src/minecraft/fall-tracker.ts')
   const fallTracker = new FallTracker()
   const sample = (y, velocityY, onGround, at, safeDescent = false) => fallTracker.sample({ position: { x: 0, y, z: 0 }, velocityY, onGround, safeDescent, at }, 3)
   sample(64, 0, true, 0)
@@ -873,8 +873,8 @@ console.log('\n--- 聊天识别（未签名 system_chat 也要算玩家说话）
 
   chats.length = 0
   const { createRequire } = await import('node:module')
-  const { WatchdogEngine } = await import('./src/watchdog-engine.ts')
-  const { cloneWatchdogDefaults } = await import('./src/watchdog-catalog.ts')
+  const { WatchdogEngine } = await import('./src/session/watchdog-engine.ts')
+  const { cloneWatchdogDefaults } = await import('./src/session/watchdog-catalog.ts')
   const req = createRequire(createRequire(import.meta.url).resolve('mineflayer'))
   const ChatMessage = req('prismarine-chat')('1.21.9')
   const config = cloneWatchdogDefaults()
@@ -939,7 +939,7 @@ console.log('\n--- 聊天识别（未签名 system_chat 也要算玩家说话）
 // McBot.status 要带上**连的哪个服**（用户 2026-09-16："状态条应该显示服务器地址，太长则截断"）
 console.log('\n--- status：服务器地址 ---')
 {
-  const { McBot } = await import('./src/core.mjs')
+  const { McBot } = await import('./src/minecraft/core.mjs')
   const b = new McBot({ instanceId: 'sc-status-' + Math.random().toString(36).slice(2, 7) })
   b._connectionProfile = { host: 'example.com', port: 25566, version: '1.21.4', authMode: 'offline', account: '<user>' }
   const offline = b.status()
@@ -952,10 +952,10 @@ console.log('\n--- status：服务器地址 ---')
   console.log(`  ${noProfile.connection === null ? '✅' : '❌'} 从没连过 → connection=null（前端只显示"在游戏中"，不瞎编）`)
 }
 
-// ── 文件系统操作（mc_kit_fs / src/fsops.mjs）用户 2026-10-08 ──
+// ── 文件系统操作（mc_kit_fs / src/files/fsops.mjs）用户 2026-10-08 ──
 console.log('\n--- 文件系统操作（mc_kit_fs）---')
 {
-  const fsops = await import('./src/fsops.mjs')
+  const fsops = await import('./src/files/fsops.mjs')
   const { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync, symlinkSync, lstatSync, readdirSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const { join, isAbsolute } = await import('node:path')
@@ -1099,7 +1099,7 @@ console.log('\n--- 文件系统操作（mc_kit_fs）---')
 // ── 图像地图（需求 7）──
 console.log('\n--- 图像地图 ---')
 {
-  const { encodePng } = await import('./src/png.mjs')
+  const { encodePng } = await import('./src/image/png.mjs')
   const w = 8, h = 6
   const rgba = new Uint8Array(w * h * 4)
   for (let i = 0; i < w * h; i++) {
@@ -1183,7 +1183,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
 {
   console.log(`  ${mod.inject.includes('agentPresets') && mod.inject.includes('profileContext') ? '✅' : '❌'} DSH 0.2.2 的 agentPresets/profileContext 均为必需服务`)
 
-  const { PluginConfig } = await import('./src/config.mjs')
+  const { PluginConfig } = await import('./src/config/config.mjs')
   /* DSH 0.2.2 的 preset 只走声明式注册表（`@deepseek-ai/dsh-agent-preset` + `dsh.bundle.patch`）。 */
   {
     const { readFileSync, existsSync } = await import('node:fs')
@@ -1250,7 +1250,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
 
   // ①b 插件状态目录：配置 / 账户**不在工作区**（用户 2026-09-16："dsh 没给插件专门记配置的目录吗"）
   {
-    const { resolveStateDir } = await import('./src/config.mjs')
+    const { resolveStateDir } = await import('./src/config/config.mjs')
     const { readFileSync } = await import('node:fs')
     const fakeHome = 'C:\\Users\\x'
     const ws = 'E:\\ws\\.whale-craft'
@@ -1278,15 +1278,15 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     console.log(`  ${/const noticeLedger = new WeakMap\(\)/.test(idx) && /const segmentNotice = createPromptSegmentInjector/.test(idx) ? '✅' : '❌'} 工作区文件与内置片段通过会话提示行投递`)
   // 🔴🔴 2026-09-18：npm 装的 0.1.3 在**别的机器**上提示词一条都没注入 —— 根因是
   //    `@deepseek-ai/dsh-llm` 没进依赖声明，本机靠 junction 侥幸解析到，别人解析不到 ⇒
-  //    消息构造不出来。现在统一走 `src/user-message.mjs`（宿主实现优先 + 自带等价实现兜底）。
-  const umSrc = (await import('node:fs')).readFileSync(new URL('./src/user-message.mjs', import.meta.url), 'utf8')
-  const wdSrc = (await import('node:fs')).readFileSync(new URL('./src/watchdog.ts', import.meta.url), 'utf8')
-  const { messageFactoryKind } = await import('./src/user-message.mjs')
-  console.log(`  ${/from '\.\/src\/user-message\.mjs'/.test(idx) ? '✅' : '❌'} 🔴 index.js 的消息构造走共用模块 src/user-message.mjs`)
+  //    消息构造不出来。现在统一走 `src/host/user-message.mjs`（宿主实现优先 + 自带等价实现兜底）。
+  const umSrc = (await import('node:fs')).readFileSync(new URL('./src/host/user-message.mjs', import.meta.url), 'utf8')
+  const wdSrc = (await import('node:fs')).readFileSync(new URL('./src/session/watchdog.ts', import.meta.url), 'utf8')
+  const { messageFactoryKind } = await import('./src/host/user-message.mjs')
+  console.log(`  ${/from '\.\/src\/host\/user-message\.mjs'/.test(idx) ? '✅' : '❌'} 🔴 index.js 的消息构造走共用模块 src/host/user-message.mjs`)
   console.log(`  ${/export const builtinUserMessage/.test(umSrc) && /export const userMessage/.test(umSrc) ? '✅' : '❌'} 🔴 共用模块里有**自带等价实现**（不依赖任何宿主包也能注入）`)
   console.log(`  ${/role: 'user'/.test(umSrc) && /source: input\?\.source/.test(umSrc) && /crypto\.randomUUID/.test(umSrc) ? '✅' : '❌'} 兜底消息逐个对齐宿主 UserMessage 形状（role/content/source/id）`)
   console.log(`  ${/createRequire\(import\.meta\.url\)/.test(umSrc) && /req\('@deepseek-ai\/dsh-llm'\)/.test(umSrc) ? '✅' : '❌'} 仍然优先用宿主实现（形状跟得上宿主版本）`)
-  console.log(`  ${/import \{ userMessage \} from '\.\/user-message\.mjs'/.test(wdSrc) && /userMessage\(\{/.test(wdSrc) ? '✅' : '❌'} 🔴 看门狗（同一次事故的第二处）也用同一个模块，不再退化成"用户来源"消息`)
+  console.log(`  ${/import \{ userMessage \} from '\.\.\/host\/user-message\.mjs'/.test(wdSrc) && /userMessage\(\{/.test(wdSrc) ? '✅' : '❌'} 🔴 看门狗（同一次事故的第二处）也用同一个模块，不再退化成"用户来源"消息`)
 
   /* 🔴🔴 2026-09-18 **P0 事故**：0.1.4 把提示词投递挂到 `agent/pre-step`（cordis waterfall），
    *    但监听器只声明了一个形参、也没 `return next()` ⇒ **不交棒** = 否决整条链（含宿主内置行为），
@@ -1630,7 +1630,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     const first = msgs[0]
     console.log(`  ${msgs.length === 1 && first === step1[0] ? '✅' : '❌'} 首次请求在用户消息前投递一条片段提示行`)
     console.log(`  ${queuedAfterStep1 === 0 ? '✅' : '❌'} 片段提示行随本步消息投递，队列没有残留`)
-    const { readSegmentBatch } = await import('./src/prompt-segments.ts')
+    const { readSegmentBatch } = await import('./src/prompt/prompt-segments.ts')
     const batch = readSegmentBatch(first?.source)
     const body = (first?.content ?? []).map((c) => c.text ?? '').join('')
     assert.ok(batch?.segments.some(({ name }) => name === 'whale-craft:share-image'))
@@ -1642,7 +1642,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
       name, hash: createHash('sha256').update(content, 'utf8').digest('hex'),
     })), batch.segments)
     console.log('  ✅ 英文片段按顺序合批，正文 SHA-256 与 source 元数据逐项对应')
-    const { createPromptSegmentInjector, promptEnvironmentHash } = await import('./src/prompt-segments.ts')
+    const { createPromptSegmentInjector, promptEnvironmentHash } = await import('./src/prompt/prompt-segments.ts')
     const { writeFileSync, mkdirSync } = await import('node:fs')
     const { pathToFileURL } = await import('node:url')
     const root = mkdtempSync(join(tmpdir(), 'whale-segments-'))
@@ -1661,7 +1661,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
       '## 原文\n```yaml\nname: whale-craft:original\n```\n' + original,
       '## 补丁\n```yaml\nprevious: whale-craft:' + hash + '\n```\nRevised <prompt-segment name="example:tag">text</prompt-segment>.',
     ].join('\n\n'))
-    const { loadPromptSegments } = await import('./src/prompt-segments.ts')
+    const { loadPromptSegments } = await import('./src/prompt/prompt-segments.ts')
     const [base, patch] = loadPromptSegments(pathToFileURL(docPath + '/'))
     assert.equal(base.hash, hash)
     assert.equal(patch.name, 'whale-craft:')
@@ -1899,14 +1899,14 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
 
   /* ⑦d 🔴🔴 2026-09-18 **P0**：连一个不存在的服务器 → `Unhandled 'error' event` → **整个 DSH 进程死**。
    *    事故原文：`Error: connect ECONNREFUSED 127.0.0.1:61631` / `Emitted 'error' event on McBot instance
-   *    at: src/core.mjs:671` / `node:events:486 throw er; // Unhandled 'error' event`。
+   *    at: src/minecraft/core.mjs:671` / `node:events:486 throw er; // Unhandled 'error' event`。
    *    根因：`McBot extends EventEmitter`，而 **emit('error') 没监听者时 EventEmitter 自己就 throw**
    *    —— 老写法 `b.on('error', e => this.emit('error', e))` 把 bot 的网络错误转发到没人听的 McBot 上。
    *    另一处 `try { this.emit('error', err) } catch {}` 是**假保护**（抛的就是这次 emit）。
    *    这里做**真连接**验证（子进程里跑，连一个必然被拒的端口），断言进程不被带走。 */
   {
     const { readFileSync: rd } = await import('node:fs')
-    const coreSrc = rd(new URL('./src/core.mjs', import.meta.url), 'utf8')
+    const coreSrc = rd(new URL('./src/minecraft/core.mjs', import.meta.url), 'utf8')
     console.log(`  ${/if \(this\.listenerCount\('error'\) > 0\) this\.emit\('error', err\)/.test(coreSrc) ? '✅' : '❌'} 🔴 上报错误前先看有没有监听者（EventEmitter 无监听者时 emit('error') 会直接 throw）`)
     console.log(`  ${/#reportError \(e\)/.test(coreSrc) ? '✅' : '❌'} 有统一错误上报口 #reportError（lastError + 日志 + 受保护的 emit）`)
     // 找"代码里"的裸 emit：排除注释（注释里会引用事故原文，那是记录不是代码）
@@ -1921,7 +1921,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     await new Promise((r) => probeSrv.listen(0, '127.0.0.1', r))
     const deadPort = probeSrv.address().port
     await new Promise((r) => probeSrv.close(r))
-    const { McBot } = await import('./src/core.mjs')
+    const { McBot } = await import('./src/minecraft/core.mjs')
     const probeBot = new McBot({ instanceId: 'selftest-refused', connectTimeoutMs: 800 })
     let refusedErr = null
     try {
@@ -2108,7 +2108,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
 // ── MC账户体系（元数据 / 凭据分离；LLM 只能看基本信息）──
 console.log('\n--- MC账户：账户库 / 凭据隔离 / 工具 ---')
 {
-  const { AccountStore, offlineUuid, parseAuthlibCard } = await import('./src/accounts.mjs')
+  const { AccountStore, offlineUuid, parseAuthlibCard } = await import('./src/config/accounts.mjs')
   const { mkdtempSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
@@ -2211,8 +2211,8 @@ console.log('\n--- 工作区配置与边界信息 ---')
   const { mkdtempSync, readFileSync, writeFileSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
-  const { PluginConfig } = await import('./src/config.mjs')
-  const { isWsConfigData, migrate, values, wsConfigPath } = await import('./src/wsconfig.mjs')
+  const { PluginConfig } = await import('./src/config/config.mjs')
+  const { isWsConfigData, migrate, values, wsConfigPath } = await import('./src/config/wsconfig.mjs')
   const makeWorkspace = () => mkdtempSync(join(tmpdir(), 'whale-workspace-config-'))
   const oldGlobal = makeWorkspace()
   writeFileSync(join(oldGlobal, 'config.json'),
@@ -2302,7 +2302,7 @@ console.log('\n--- 工作区配置与边界信息 ---')
 
 console.log('\n--- 认证请求 URL（真机 bug 回归）---')
 {
-  const { McBot } = await import('./src/core.mjs')
+  const { McBot } = await import('./src/minecraft/core.mjs')
   const realFetch = globalThis.fetch
   const captured = []
 
@@ -2352,13 +2352,13 @@ console.log('\n--- 认证请求 URL（真机 bug 回归）---')
     const okAgent = parsed?.agent?.name === 'Minecraft' && parsed?.agent?.version === 1
     const okRest = parsed?.username === 'user-x' && parsed?.password === 'pass-y' && parsed?.requestUser === true
     console.log(`  ${okAgent && okRest ? '✅' : '❌'} 🔴 authenticate 请求体带 agent（Yggdrasil 必填；缺了 LittleSkin 会回 400）：agent=${JSON.stringify(parsed?.agent)}`)
-    const coreSrc = (await import('node:fs')).readFileSync(new URL('./src/core.mjs', import.meta.url), 'utf8')
+    const coreSrc = (await import('node:fs')).readFileSync(new URL('./src/minecraft/core.mjs', import.meta.url), 'utf8')
     console.log(`  ${/Yggdrasil Connect/.test(coreSrc) && /缺 agent 直接回 \*\*400\*\*/.test(coreSrc) ? '✅' : '❌'} 代码里留了这条事故的说明（免得后人又把 agent 删掉）`)
   }
 
   // ── 移动包 tick_end workaround（mineflayer #4189；测试真实包装函数）──
   {
-    const { wrapMovementTickEnd } = await import('./src/core.mjs')
+    const { wrapMovementTickEnd } = await import('./src/minecraft/core.mjs')
     const assert = (await import('node:assert/strict')).default
     const { createRequire } = await import('node:module')
     const requireMc = createRequire(createRequire(import.meta.url).resolve('mineflayer'))
@@ -2418,7 +2418,7 @@ console.log('\n--- 认证请求 URL（真机 bug 回归）---')
     wrapMovementTickEnd({ _client: rebuilt })
     rebuilt.write('position_look', {})
     assert.deepEqual(rebuilt.calls.map(([name]) => name), ['position_look', 'tick_end'])
-    const source = (await import('node:fs')).readFileSync(new URL('./src/core.mjs', import.meta.url), 'utf8')
+    const source = (await import('node:fs')).readFileSync(new URL('./src/minecraft/core.mjs', import.meta.url), 'utf8')
     assert.match(source, /\}\)\s+wrapMovementTickEnd\(b\)\s+b\._createdAt/)
     console.log('  ✅ tick_end：原包异常原样抛出且不补包，补包异常兜底，每次 createBot 后重新包装')
   }
@@ -2428,8 +2428,8 @@ console.log('\n--- 认证请求 URL（真机 bug 回归）---')
   //   3.117.0 只收了 26.2 的**元数据**、没有数据目录（`minecraft-data('26.2')` 为 null）。
   //   半吊子支持先撤；将来上游真支持 26.2，再按 CHANGELOG 0.1.7 的方案（先查后发）重建。
   {
-    const { McBot } = await import('./src/core.mjs')
-    const coreSrc2 = (await import('node:fs')).readFileSync(new URL('./src/core.mjs', import.meta.url), 'utf8')
+    const { McBot } = await import('./src/minecraft/core.mjs')
+    const coreSrc2 = (await import('node:fs')).readFileSync(new URL('./src/minecraft/core.mjs', import.meta.url), 'utf8')
     // 只看**代码**，不看注释：注释里留着"为什么删 / 怎么重建"的说明（那是要留的）
     const protoCode = coreSrc2.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
     console.log(`  ${!/player_input|inputPacket|startInputPackets|stopInputPackets|_packetSupport/.test(protoCode) ? '✅' : '❌'} 🔴 按键上报兼容层已移除（26.2 尚无上游数据；残代码会让人误以为 26.2 能用）`)
@@ -2479,7 +2479,7 @@ console.log('\n--- 认证请求 URL（真机 bug 回归）---')
  *               ② 我们自己代码里**不许**再有 `void x.then(...)` 这种没 catch 的火忘式 promise。 */
 console.log('\n--- 未处理拒绝（fail-loud → 整个 DSH exit(1)）防护 ---')
 {
-  const { wrapYggdrasilServer, takeAuthJoinError, friendlyAuthError } = await import('./src/core.mjs')
+  const { wrapYggdrasilServer, takeAuthJoinError, friendlyAuthError } = await import('./src/minecraft/core.mjs')
 
   // ① 回调式调用（minecraft-protocol 就是这么用的）：错误必须进回调，而且不能有未处理拒绝
   const rejections = []
@@ -2512,7 +2512,7 @@ console.log('\n--- 未处理拒绝（fail-loud → 整个 DSH exit(1)）防护 -
 
   // ⑤ 源码卫生：`void …then(…)` 必须带 catch（我们自己的火忘式 promise）
   const { readFileSync: rf } = await import('node:fs')
-  const files = ['index.js', 'src/core.mjs', 'src/watchdog.ts', 'src/accounts.mjs']
+  const files = ['index.js', 'src/minecraft/core.mjs', 'src/session/watchdog.ts', 'src/config/accounts.mjs']
   const dangling = []
   for (const f of files) {
     const text = rf(new URL('./' + f, import.meta.url), 'utf8')
@@ -2524,18 +2524,18 @@ console.log('\n--- 未处理拒绝（fail-loud → 整个 DSH exit(1)）防护 -
     }
   }
   console.log(`  ${dangling.length === 0 ? '✅' : '❌'} 🔴 源码里没有"没 catch 的 fire-and-forget then"：${dangling.join(' ｜ ') || '无'}`)
-  const info = (await import('./src/core.mjs')).libraryInfo()
+  const info = (await import('./src/minecraft/core.mjs')).libraryInfo()
   console.log(`  ${typeof info.yggdrasilCompat === 'string' ? '✅' : '❌'} libraryInfo 报出 yggdrasil 兼容层状态：${info.yggdrasilCompat}`)
 
   /* ⑥ 离线账户**不许**走 session join（2026-09-17 事故的另一半：我们把 haveCredentials 无条件设 true，
    *    离线账户于是拿假 token 去 sessionserver.mojang.com → ForbiddenOperationException → 悬空拒绝 → exit(1)） */
-  const { sessionFlags } = await import('./src/core.mjs')
+  const { sessionFlags } = await import('./src/minecraft/core.mjs')
   const off = sessionFlags('offline')
   const ygg = sessionFlags('yggdrasil')
   console.log(`  ${off.haveCredentials === false && off.useAccessToken === false ? '✅' : '❌'} 🔴 离线账户：haveCredentials=false（不走 session join，不递假 token）`)
   console.log(`  ${ygg.haveCredentials === true && ygg.useAccessToken === true ? '✅' : '❌'} 皮肤站账户：haveCredentials=true + 带 accessToken（要跟 session server 报备）`)
   const idxSrc = rf(new URL('./index.js', import.meta.url), 'utf8')
-  const coreSrc = rf(new URL('./src/core.mjs', import.meta.url), 'utf8')
+  const coreSrc = rf(new URL('./src/minecraft/core.mjs', import.meta.url), 'utf8')
   console.log(`  ${/const flags = sessionFlags\(auth\.mode\)/.test(coreSrc) && !/options\.haveCredentials = true/.test(coreSrc) ? '✅' : '❌'} 🔴 连接时按账户类型取开关（没有"无条件 true"了）`)
   console.log(`  ${/process\.on\('unhandledRejection'/.test(idxSrc) ? '✅' : '❌'} 装上了"遗言"记录器（宿主 exit(1) 之前把栈写进插件日志）`)
 }
@@ -2549,7 +2549,7 @@ console.log('\n--- 未处理拒绝（fail-loud → 整个 DSH exit(1)）防护 -
 // 本测试用**忠实模拟宿主契约**的桩：prompt 真的调 throwIfAborted，不给 signal 必炸。
 console.log('\n--- 看门狗唤醒投递（真机 bug 回归）---')
 {
-  const { Watchdog } = await import('./src/watchdog.ts')
+  const { Watchdog } = await import('./src/session/watchdog.ts')
 
   const deliver = []
   const hostLike = {
@@ -2598,7 +2598,7 @@ console.log('\n--- 看门狗唤醒投递（真机 bug 回归）---')
 // 根因：_resolveJob 存了但从没调用 → done 永不 resolve → job_list 里永远挂着
 console.log('\n--- 看门狗 job 结算 ---')
 {
-  const { Watchdog } = await import('./src/watchdog.ts')
+  const { Watchdog } = await import('./src/session/watchdog.ts')
   const { EventEmitter } = await import('node:events')
   let hooks = null
   let startSpec = null
@@ -2688,7 +2688,7 @@ console.log('\n--- 结构不变量：旧事件队列彻底移除 ---')
 {
   const { readFileSync } = await import('node:fs')
   const { fileURLToPath } = await import('node:url')
-  const wdSrc = readFileSync(fileURLToPath(new URL('./src/watchdog.ts', import.meta.url)), 'utf8')
+  const wdSrc = readFileSync(fileURLToPath(new URL('./src/session/watchdog.ts', import.meta.url)), 'utf8')
   const idxSrc = readFileSync(fileURLToPath(new URL('./index.js', import.meta.url)), 'utf8')
 
   console.log(`  ${!/this\.events|sess\.events|#pushEvent|drainEvents|waitForEvents/.test(idxSrc + wdSrc) ? '✅' : '❌'} 生产代码无旧 sess.events 队列及其阻塞等待`)
@@ -2701,7 +2701,7 @@ console.log('\n--- 结构不变量：旧事件队列彻底移除 ---')
 // 用假 bot 真跑一遍 placeBlock，验证"给个方块名就能建"确实成立。
 console.log('\n--- 无 OP 建造（创造模式自动取物）---')
 {
-  const { McBot } = await import('./src/core.mjs')
+  const { McBot } = await import('./src/minecraft/core.mjs')
   // vec3 的导出形态跟 core.mjs 保持一致（默认导出可能是 {Vec3} 也可能是类本身）
   const vec3mod = await import('vec3')
   const Vec3 = vec3mod.Vec3 ?? vec3mod.default?.Vec3 ?? vec3mod.default ?? vec3mod
@@ -2839,7 +2839,7 @@ console.log('\n--- 无 OP 建造（创造模式自动取物）---')
 // `steer` 的宿主文档："An idle driver starts a turn" —— 空闲也能唤醒，正合用。
 console.log('\n--- 看门狗唤醒投递（提示词注入，非用户消息）---')
 {
-  const { Watchdog } = await import('./src/watchdog.ts')
+  const { Watchdog } = await import('./src/session/watchdog.ts')
 
   const steerCalls = []
   const promptCalls = []
@@ -2882,7 +2882,7 @@ console.log('\n--- 放置可行性判据 ---')
 {
   const { readFileSync } = await import('node:fs')
   const { fileURLToPath } = await import('node:url')
-  const src = readFileSync(fileURLToPath(new URL('./src/core.mjs', import.meta.url)), 'utf8')
+  const src = readFileSync(fileURLToPath(new URL('./src/minecraft/core.mjs', import.meta.url)), 'utf8')
 
   console.log(`  ${/boundingBox === 'empty'/.test(src) ? '✅' : '❌'} 判据用 boundingBox==='empty'（不占空间 = 可放）`)
   console.log(`  ${/isLiquid/.test(src) ? '✅' : '❌'} 液体被认作可放 —— 旧版只认 air，水里建不了（码头/桥全废）`)
@@ -2941,7 +2941,7 @@ console.log(leaked.length ? `  ❌ 已移除的参数又回来了：${leaked.joi
   // 🔴 2026-10-05：版本不受支持时 mineflayer 在 spawn 前 async 抛 "No data available for version X"，
   //    必须快速失败并映射成明确错误——否则表层报成误导性的"连接超时"（真机 26.2 服务器）。
   const { readFileSync } = await import('node:fs')
-  const coreSrc = readFileSync(new URL('./src/core.mjs', import.meta.url), 'utf8')
+  const coreSrc = readFileSync(new URL('./src/minecraft/core.mjs', import.meta.url), 'utf8')
   const fastFail = /b\.on\('error', onErr\)/.test(coreSrc) && /b\.on\('end', onEnd\)/.test(coreSrc)
   const mapped = /No data available for version/.test(coreSrc)
   console.log(`  ${fastFail && mapped ? '✅' : '❌'} 🔴 版本不受支持：建连期间快速失败 + 映射为明确版本错误（不是"连接超时"）`)
@@ -2951,7 +2951,7 @@ console.log(leaked.length ? `  ❌ 已移除的参数又回来了：${leaked.joi
 // ── 局域网探测（mc_lan）：纯函数 + **真在回环上跑一遍协议** ──
 console.log('\n--- 局域网探测（mc_lan）---')
 {
-  const L = await import('./src/lan.mjs')
+  const L = await import('./src/minecraft/lan.mjs')
   const { readFileSync } = await import('node:fs')
 
   // ① 广播文本解析（Minecraft "对局域网开放" 的格式）
@@ -2966,7 +2966,7 @@ console.log('\n--- 局域网探测（mc_lan）---')
   const scanGone = ['scanSubnet', 'hostsOf', 'probePort', 'statusPing', 'isPrivateIPv4', 'localSubnets', 'localAddresses']
     .filter((k) => k in L)
   console.log(`  ${scanGone.length === 0 ? '✅' : '❌'} 扫段已彻底移除（${scanGone.length ? '还在：' + scanGone.join(', ') : '7 个导出全没了'}）`)
-  const lanSource = readFileSync(new URL('./src/lan.mjs', import.meta.url), 'utf8')
+  const lanSource = readFileSync(new URL('./src/minecraft/lan.mjs', import.meta.url), 'utf8')
   const danger = ['node:net', 'scanSubnet', 'statusPing', 'probePort'].filter((k) => lanSource.includes(k))
   console.log(`  ${danger.length === 0 ? '✅' : '❌'} lan.mjs 连 TCP 都不再 import（${danger.length ? '命中：' + danger.join(', ') : '只有 node:dgram'}）`)
 
@@ -3015,7 +3015,7 @@ console.log('\n--- 局域网探测（mc_lan）---')
 // ── 单地址探测（mc_ping）：纯函数 + **真起一个 MC 服务端 ping 它** ──
 console.log('\n--- 单地址探测（mc_ping）---')
 {
-  const P = await import('./src/ping.mjs')
+  const P = await import('./src/minecraft/ping.mjs')
 
   // ① 地址解析：这几种写法都必须认，含糊的必须拒绝
   const forms = [
@@ -3098,9 +3098,9 @@ console.log('\n--- 单地址探测（mc_ping）---')
   console.log(`  ${pingOut?.ok === false && pingOut?.code === 'ECONNREFUSED' ? '✅' : '❌'} 工具路径也不抛异常、原样回 ok:false（${pingOut?.code}）`)
 }
 
-console.log('\n--- MC 版本范围判定（src/mcversion.mjs）---')
+console.log('\n--- MC 版本范围判定（src/minecraft/mcversion.mjs）---')
 {
-  const { isVersionSupported, parseRelease, classifyVersion, supportedRange } = await import('./src/mcversion.mjs')
+  const { isVersionSupported, parseRelease, classifyVersion, supportedRange } = await import('./src/minecraft/mcversion.mjs')
   // 显式区间：**不依赖本机 mineflayer**；覆盖经典 1.x、新 26.x 规则、快照三族、未知三态
   const range = { oldest: '1.8.8', latest: '26.1' }
   const cases = [
@@ -3119,10 +3119,10 @@ console.log('\n--- MC 版本范围判定（src/mcversion.mjs）---')
   console.log(`  ${JSON.stringify(parseRelease('1.19')) === '[1,19,0]' && JSON.stringify(parseRelease('26.1')) === '[26,1,0]' ? '✅' : '❌'} parseRelease 缺段补 0（1.19→1.19.0；26.1→26.1.0）`)
 }
 
-console.log('\n--- 网页抓取：域名表匹配 + 输出渲染（src/config.mjs hostAllowed / src/webfetch.mjs）---')
+console.log('\n--- 网页抓取：域名表匹配 + 输出渲染（src/config/config.mjs hostAllowed / src/web/webfetch.mjs）---')
 {
-  const { hostAllowed } = await import('./src/config.mjs')
-  const { htmlToMarkdown, renderFetchText, EXTERNAL_WEB_CONTENT_NOTICE, WEB_FETCH_MAX_OUTPUT_CHARS } = await import('./src/webfetch.mjs')
+  const { hostAllowed } = await import('./src/config/config.mjs')
+  const { htmlToMarkdown, renderFetchText, EXTERNAL_WEB_CONTENT_NOTICE, WEB_FETCH_MAX_OUTPUT_CHARS } = await import('./src/web/webfetch.mjs')
   const def = ['minecraft.wiki', '*.minecraft.wiki']
   const domainCases = [
     // [主机名, 表, allowAll, 期望]
@@ -3170,12 +3170,12 @@ console.log('\n--- 网页抓取：域名表匹配 + 输出渲染（src/config.mj
   const provTrunc = renderFetchText({ ...textRes, truncated: true }, 10_000)
   console.log(`  ${provTrunc.includes('Content truncated') ? '✅' : '❌'} 抓取侧截断过（truncated:true）也补尾注`)
   console.log(`  ${renderFetchText({ ...textRes, body: { kind: 'text', content: 'x'.repeat(300_000) } }).length >= WEB_FETCH_MAX_OUTPUT_CHARS - 100 ? '✅' : '❌'} 默认上限 ${WEB_FETCH_MAX_OUTPUT_CHARS}（与宿主 tool-web 的 fetchMaxOutputChars 一致）`)
-  console.log(`  ${!/friendlyFetchError/.test((await import('node:fs')).readFileSync(new URL('./src/webfetch.mjs', import.meta.url), 'utf8')) ? '✅' : '❌'} 🔴 src/webfetch.mjs 里没有"宿主错误翻译"残留（不再走宿主）`)
+  console.log(`  ${!/friendlyFetchError/.test((await import('node:fs')).readFileSync(new URL('./src/web/webfetch.mjs', import.meta.url), 'utf8')) ? '✅' : '❌'} 🔴 src/web/webfetch.mjs 里没有"宿主错误翻译"残留（不再走宿主）`)
 }
 
-console.log('\n--- 公网抓取（src/webget.mjs：唯一出网口；文本 + 图片一套逻辑）---')
+console.log('\n--- 公网抓取（src/web/webget.mjs：唯一出网口；文本 + 图片一套逻辑）---')
 {
-  const { isPublicIp, classifyContentType, contentTypeAllowed, decodeBodyText, charsetOf, supportedImageFormat, fetchUrl, WEB_IMAGE_FORMATS, WEB_GET_MAX_BODY_CHARS } = await import('./src/webget.mjs')
+  const { isPublicIp, classifyContentType, contentTypeAllowed, decodeBodyText, charsetOf, supportedImageFormat, fetchUrl, WEB_IMAGE_FORMATS, WEB_GET_MAX_BODY_CHARS } = await import('./src/web/webget.mjs')
   const { createServer } = await import('node:http')
   const { gzipSync, brotliCompressSync } = await import('node:zlib')
   const idxSrc = (await import('node:fs')).readFileSync(new URL('./index.js', import.meta.url), 'utf8')
@@ -3297,7 +3297,7 @@ console.log('\n--- 公网抓取（src/webget.mjs：唯一出网口；文本 + �
   } finally {
     a.server.close(); b.server.close()
   }
-  console.log(`  ${/fetchUrl\(raw, \{ signal: exec\?\.signal \}\)/.test(idxSrc) && /from '\.\/src\/webget\.mjs'/.test(idxSrc) ? '✅' : '❌'} 工具接上了 webget（一次请求、文本与图片同一套）`)
+  console.log(`  ${/fetchUrl\(raw, \{ signal: exec\?\.signal \}\)/.test(idxSrc) && /from '\.\/src\/web\/webget\.mjs'/.test(idxSrc) ? '✅' : '❌'} 工具接上了 webget（一次请求、文本与图片同一套）`)
 }
 }
 
@@ -3593,11 +3593,13 @@ console.log('\n--- 依赖面 + 打包完整性（mineflayer 是**依赖**不是"
   // ── 打包完整性：`files` 白名单差点把 selfcheck.mjs 漏出包（2026-09-16 真事：README 让人跑它，包里却根本没有）──
   const { readdirSync, existsSync } = await import('node:fs')
   const { fileURLToPath } = await import('node:url')
-  const { join } = await import('node:path')
+  const { join, relative, sep } = await import('node:path')
   const root = fileURLToPath(new URL('./', import.meta.url))
   const files = pkg.files ?? []
   const covered = (rel) => files.some((f) => String(f) === rel || rel.startsWith(String(f).replace(/\/$/, '') + '/'))
-  const srcFiles = readdirSync(join(root, 'src')).filter((n) => n.endsWith('.mjs')).map((n) => `src/${n}`)
+  const srcFiles = readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(mjs|ts)$/.test(entry.name))
+    .map((entry) => relative(root, join(entry.parentPath, entry.name)).split(sep).join('/'))
   // 插件页本地化（2026-10-02）：宿主 readPluginMeta 读 locale/<语言>.json 的 meta.title/description。
   // 🔴 两条硬约束：① 文件名用**语言 id**——内置语言就是 zh / en（resolveText 按小写键查），
   //    写成 zh-CN.json 会得到永不命中的键 'zh-cn'；② en.json 是**触发条件**（先解析它才会读整个目录）。
@@ -3610,7 +3612,7 @@ console.log('\n--- 依赖面 + 打包完整性（mineflayer 是**依赖**不是"
     ['files 覆盖运行入口（dist / index.js / client.js / cordis.patch.yml）', ['dist', 'index.js', 'client.js', 'cordis.patch.yml'].every(covered)],
     ['files 覆盖 selfcheck.mjs（README 让人跑它，就必须在包里）', covered('selfcheck.mjs')],
     ['files 覆盖内置提示词片段索引与正文', covered('dev-docs/prompt-translated/segments/_index.md') && covered('dev-docs/prompt-translated/segments/watchdog.md')],
-    [`files 覆盖 src/ 下每个 .mjs（现 ${srcFiles.length} 个；新增文件忘了加会当场红）`, srcFiles.every(covered)],
+    [`files 覆盖 src/ 全树的 .mjs 和 .ts（现 ${srcFiles.length} 个）`, srcFiles.length > 0 && srcFiles.every(covered)],
     ['files 覆盖 tools/check-core.mjs 与 extensions/', covered('tools/check-core.mjs') && covered('extensions')],
     ['files 里没有运行期产物（node_modules / logs / config / accounts）', !files.some((f) => /node_modules|^logs|config\.json|accounts\.json/.test(String(f)))],
     ['files 里每个源码条目都真实存在（dist/ 由 npm run build 生成）', files.every((f) => String(f) === 'dist' || existsSync(join(root, String(f))))],
@@ -3658,7 +3660,7 @@ console.log('\n--- 依赖面 + 打包完整性（mineflayer 是**依赖**不是"
   }
 }
 
-/* ── 宿主包缺省（src/tool-def.mjs 的内置兜底）──────────────────────────────────
+/* ── 宿主包缺省（src/host/tool-def.mjs 的内置兜底）──────────────────────────────────
  * 背景（GitHub issue #5）：index.js 顶层曾静态 import 两个 optional peer ⇒ 干净安装 /
  * 官方 dsh-desktop 上模块链接期失败，宿主只报 `failed to import`。这里钉住两条路：
  *   A. 内置 defineTool 与宿主编译/校验逐字一致（本环境有宿主时直接对拍；没有则 ℹ️ 跳过）；
@@ -3767,10 +3769,10 @@ if (process.env.WHALE_CRAFT_NO_HOST_SIM === '1') {
 
 console.log('\n--- 游戏会话 + 新版看门狗事件引擎 ---')
 {
-  const { GameSessionState, GAME_SESSION_ID_PATTERN } = await import('./src/game-session.ts')
-  const { buildGameSessionCloseNotice, sanitizeGameSessionCloseText } = await import('./src/game-session-close.ts')
-  const { WatchdogEngine } = await import('./src/watchdog-engine.ts')
-  const { cloneWatchdogDefaults, eventCatalogMarkdown, watchdogModifierTraits } = await import('./src/watchdog-catalog.ts')
+  const { GameSessionState, GAME_SESSION_ID_PATTERN } = await import('./src/session/game-session.ts')
+  const { buildGameSessionCloseNotice, sanitizeGameSessionCloseText } = await import('./src/session/game-session-close.ts')
+  const { WatchdogEngine } = await import('./src/session/watchdog-engine.ts')
+  const { cloneWatchdogDefaults, eventCatalogMarkdown, watchdogModifierTraits } = await import('./src/session/watchdog-catalog.ts')
   const lifecycleEngine = new WatchdogEngine(cloneWatchdogDefaults())
   const disarms = []
   const lifecycleWatchdog = { armed: true, status: () => ({ armed: true }), disarm: (reason, options) => { disarms.push({ reason, options }); lifecycleWatchdog.armed = false } }
@@ -3870,7 +3872,7 @@ console.log('\n--- 游戏会话 + 新版看门狗事件引擎 ---')
   selfEngine.observe('message.chat', { player: { name: 'DeepSeek', uuid: null }, isSystem: false, type: null, content: '第二句' }, { isSelf: true, onlineCount: 1, distance: 0 })
   console.log(`  ${selfEngine.queue.length === 1 && selfEvent && Object.keys(selfEvent.modifiers).length === 0 ? '✅' : '❌'} includeSelf=true 记录自己的话但不命中唤醒修饰；false 时不记录`)
 
-  const { Watchdog } = await import('./src/watchdog.ts')
+  const { Watchdog } = await import('./src/session/watchdog.ts')
   const watchdog = new Watchdog({ ctx: fakeCtx, sess: { bot: {} }, agent: { id: 'stats', steer: () => {} } })
   const pendingWait = watchdog.wait(2_000)
   const interruptedCount = watchdog.interruptWait('看门狗事件：message.chat')

@@ -53,5 +53,5 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 | --- | --- | --- |
 | [`sharp`](https://github.com/lovell/sharp) | Apache-2.0 | **可选**：`mc_kit_image` 的 SVG→PNG 光栅化。没装也能用（地图出图走自带零依赖 PNG 编码器；`mc_kit_image` 会明确报"图像引擎不可用"） |
 
-> 本包内的 `src/png.mjs` 是**自己写的零依赖 PNG 编码器**（`node:zlib` + 手写 CRC32），
+> 本包内的 `src/image/png.mjs` 是**自己写的零依赖 PNG 编码器**（`node:zlib` + 手写 CRC32），
 > 不引用任何第三方图像库。

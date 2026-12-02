@@ -14,44 +14,44 @@
  *  4. 游戏内事件唤醒**只有一条通道**：游戏会话绑定的看门狗用插件提示行唤醒**同一个会话**；
  *     游戏会话结束提示则只由 `GameSessionState.close()` 投放。本插件不存在跨会话唤醒。
  *
- * 机器人核心在 ./src/core.mjs（不依赖 DSH，可独立测试）。
+ * 机器人核心在 ./src/minecraft/core.mjs（不依赖 DSH，可独立测试）。
  * 挂载：profile cordis.patch.yml 里 `- id: whale_craft / name: whale_craft`。
  * ============================================================================
  */
 /* 🔴 2026-10-04（GitHub issue #5）：这里**曾经**是两行静态 import（`@deepseek-ai/schemastery` /
  * `@deepseek-ai/dsh-tools`）—— 它们是 **optional peer**（包管理器永远不装），官方 dsh-desktop 上宿主
  * 解析层也喂不进来 ⇒ 模块**链接期**就失败，宿主只报一句 `failed to import`。现在两条路都"拿不到也能活"：
- * `z` 在下面按需动态 import（拿不到就**不导出** Config）；`defineTool` 来自 src/tool-def.mjs（宿主优先 + 内置兜底）。 */
+ * `z` 在下面按需动态 import（拿不到就**不导出** Config）；`defineTool` 来自 src/host/tool-def.mjs（宿主优先 + 内置兜底）。 */
 // 🔴 必须**排在 core.mjs 之前**（ESM 按 import 顺序求值）：此处包一层宿主解析器，兜住 DSH rc.2
 //    「非 link 插件里 readable-stream 的 require('process/') 把 ResolutionRouter 搞崩」的 bug。
-import './src/resolver-shim.mjs'
+import './src/host/resolver-shim.mjs'
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync, copyFileSync, unlinkSync, statSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { resolve, sep, join, isAbsolute, dirname, basename, relative } from 'node:path'
-import { McBot, lossless, logLine, libraryInfo } from './src/core.mjs'
-import { defineTool, toolDefKind } from './src/tool-def.mjs'
-import { createPromptSegmentInjector, loadPromptSegments, promptEnvironmentHash, readSegmentBatch } from './src/prompt-segments.ts'
-import { Watchdog } from './src/watchdog.ts'
-import { PluginConfig, DEFAULT_CONFIG, resolveStateDir } from './src/config.mjs'
-import { renderFetchText, WEB_FETCH_MAX_OUTPUT_CHARS } from './src/webfetch.mjs'
-import { fetchUrl, decodeBodyText, contentTypeAllowed, WEB_IMAGE_FORMATS } from './src/webget.mjs'
-import { AccountStore, parseAuthlibCard, normalizeServerUrl, dashUuid } from './src/accounts.mjs'
-import { wsConfigPath, isWsConfigData, migrate as migrateWorkspaceConfig, values as workspaceConfigValues } from './src/wsconfig.mjs'
-import { PROTECTED_FILES, isProtectedPathArg, WRITE_FILE_TOOLS, rejectionText, CREDENTIAL_PATH_RE, SECRETS_DIR_RE } from './src/protected.mjs'
-import { resolveTarget, expand as expandFsPaths, copyEntry, moveEntry, removeEntry, makeDir, forbiddenReason, rootReason, pathExists, isDir, hasStar, hasTrailingSep, samePath, isInside, ensureParentDir } from './src/fsops.mjs'
-import { encodePng } from './src/png.mjs'
-import { userMessage, messageFactoryKind, pluginLoadNote } from './src/user-message.mjs'
-import { ImageEngine, imageEngineAvailable, imageEngineError } from './src/image.mjs'
-import { listenLanBroadcast } from './src/lan.mjs'
-import { statusPing, parseAddress, formatAddress, flattenMotd } from './src/ping.mjs'
-import { isVersionSupported } from './src/mcversion.mjs'
-import { ServerHistory } from './src/serverhistory.mjs'
-import { buildConnectPrompt } from './src/connect-prompt.mjs'
-import { GameSessionState } from './src/game-session.ts'
-import { WatchdogEngine } from './src/watchdog-engine.ts'
-import { WatchdogConfigStore, editWatchdogLayer } from './src/watchdog-config.ts'
-import { eventCatalogMarkdown, cloneWatchdogDefaults } from './src/watchdog-catalog.ts'
+import { McBot, lossless, logLine, libraryInfo } from './src/minecraft/core.mjs'
+import { defineTool, toolDefKind } from './src/host/tool-def.mjs'
+import { createPromptSegmentInjector, loadPromptSegments, promptEnvironmentHash, readSegmentBatch } from './src/prompt/prompt-segments.ts'
+import { Watchdog } from './src/session/watchdog.ts'
+import { PluginConfig, DEFAULT_CONFIG, resolveStateDir } from './src/config/config.mjs'
+import { renderFetchText, WEB_FETCH_MAX_OUTPUT_CHARS } from './src/web/webfetch.mjs'
+import { fetchUrl, decodeBodyText, contentTypeAllowed, WEB_IMAGE_FORMATS } from './src/web/webget.mjs'
+import { AccountStore, parseAuthlibCard, normalizeServerUrl, dashUuid } from './src/config/accounts.mjs'
+import { wsConfigPath, isWsConfigData, migrate as migrateWorkspaceConfig, values as workspaceConfigValues } from './src/config/wsconfig.mjs'
+import { PROTECTED_FILES, isProtectedPathArg, WRITE_FILE_TOOLS, rejectionText, CREDENTIAL_PATH_RE, SECRETS_DIR_RE } from './src/files/protected.mjs'
+import { resolveTarget, expand as expandFsPaths, copyEntry, moveEntry, removeEntry, makeDir, forbiddenReason, rootReason, pathExists, isDir, hasStar, hasTrailingSep, samePath, isInside, ensureParentDir } from './src/files/fsops.mjs'
+import { encodePng } from './src/image/png.mjs'
+import { userMessage, messageFactoryKind, pluginLoadNote } from './src/host/user-message.mjs'
+import { ImageEngine, imageEngineAvailable, imageEngineError } from './src/image/image.mjs'
+import { listenLanBroadcast } from './src/minecraft/lan.mjs'
+import { statusPing, parseAddress, formatAddress, flattenMotd } from './src/minecraft/ping.mjs'
+import { isVersionSupported } from './src/minecraft/mcversion.mjs'
+import { ServerHistory } from './src/config/serverhistory.mjs'
+import { buildConnectPrompt } from './src/prompt/connect-prompt.mjs'
+import { GameSessionState } from './src/session/game-session.ts'
+import { WatchdogEngine } from './src/session/watchdog-engine.ts'
+import { WatchdogConfigStore, editWatchdogLayer } from './src/session/watchdog-config.ts'
+import { eventCatalogMarkdown, cloneWatchdogDefaults } from './src/session/watchdog-catalog.ts'
 
 export const name = 'whale_craft'
 export const inject = ['webServer', 'tools', 'profileContext', 'agentPresets']
@@ -416,7 +416,7 @@ export function apply(ctx, rawConfig) {
 
   /**
    * 老版本（≤0.3.x）把**全局** config/accounts 放在 `<工作区>/.whale-craft/`：每个工作区首次见到时搬一次。
-   * ⚠️ config.json 现在是**本插件按工作区**的配置（src/wsconfig.mjs），不再是旧遗留：
+   * ⚠️ config.json 现在是**本插件按工作区**的配置（src/config/wsconfig.mjs），不再是旧遗留：
    *    只搬"看着像旧全局配置"的（能解析、且不是本格式）；坏文件与新格式一概不碰。
    */
   const migratedWorkspaces = new Set()
@@ -539,7 +539,7 @@ export function apply(ctx, rawConfig) {
    * ------------------------------------------------------------------------ */
   const accounts = new AccountStore({ dir: stateDir, logger: ctx.logger ?? null })
   accounts.ensureDefaults()
-  /** 「连接到MC」弹窗的服务器地址历史（**全局**，只存地址；见 src/serverhistory.mjs） */
+  /** 「连接到MC」弹窗的服务器地址历史（**全局**，只存地址；见 src/config/serverhistory.mjs） */
   const serverHistory = new ServerHistory({ dir: stateDir })
   // 凭据服务可能晚就绪 → 必须 ctx.inject 等（老教训：apply() 时 ctx.get() 常是 undefined）
   ctx.inject(['credentials'], (scope) => {
@@ -726,8 +726,8 @@ export function apply(ctx, rawConfig) {
 
   /**
    * 「连接到MC」弹窗的**局域网探测**（🔴 后端做，前端只拿结果）：
-   *   ① 被动多播听一小段拿候选（src/lan.mjs——不发包、不扫段）；
-   *   ② 对候选逐个做一次 STATUS ping（src/ping.mjs）拿**在线人数 / 版本 / MOTD**；
+   *   ① 被动多播听一小段拿候选（src/minecraft/lan.mjs——不发包、不扫段）；
+   *   ② 对候选逐个做一次 STATUS ping（src/minecraft/ping.mjs）拿**在线人数 / 版本 / MOTD**；
    *   ③ 地址用 `formatAddress` 规范化（IPv6 加方括号、默认端口省略）。
    * 失败/超时的行**照样保留**（`players:null`），别让用户连地址都看不到。
    */
@@ -752,7 +752,7 @@ export function apply(ctx, rawConfig) {
           // MOTD 一律**剥掉颜色码**（§x）、**换行符换成空格**再给前端（前端按"固定两行"折行显示）
           motd: flattenMotd(ok ? ping.motd : h?.motd).replace(/[\r\n]+/g, ' ').replace(/[ \t]{2,}/g, ' ').trim(),
           version: ok ? (ping.version ?? null) : null,
-          // 版本在不在支持范围（`src/mcversion.mjs`；快照一律 false）——前端据此把版本号标红 / 拦连接。
+          // 版本在不在支持范围（`src/minecraft/mcversion.mjs`；快照一律 false）——前端据此把版本号标红 / 拦连接。
           supported: isVersionSupported(ok ? ping.version : null),
           players: ok ? { online: ping.players?.online ?? null, max: ping.players?.max ?? null } : null,
         }
@@ -1250,7 +1250,7 @@ export function apply(ctx, rawConfig) {
    * 「网页抓取」工具名（`mc_kit_*`，游戏外辅助）—— 我们**自己实现**的网页抓取：
    * 宿主 `web_fetch` 在 MC 模式被我们关掉了（preset 里 tool-web 只挂 search），本工具补上这一块。
    *
-   * 抓取走 `src/webget.mjs`（公网地址校验、防 SSRF、地址钉死、同源跳转），不经过宿主 `ctx.web`，
+   * 抓取走 `src/web/webget.mjs`（公网地址校验、防 SSRF、地址钉死、同源跳转），不经过宿主 `ctx.web`，
    * **不需要**宿主 `web_fetch` 工具启用（用户 2026-10-08 定）。
    * 可见性由「MC设置 → 联网搜索 → 网页抓取」的 `webFetchEnabled`（默认**关**）+ 域名表（`webFetchDomains`
    * / `allowAllFetchDomains`）控制：白名单（MC）/ guard（MC 与 MC+ 都过）。
@@ -2521,8 +2521,8 @@ export function apply(ctx, rawConfig) {
    *      **MC+ 模式**放工作区；相对路径一律以**工作区根**为基准；根目录本身不能被移动/删除选中；
    *    · 受保护文件（AGENTS.md/config.json）与凭据路径**不可删改**。
    * 🔴 **失败在动手前停止**：先把每件事算成 plan 做完全部预检，全过才执行（零副作用）；
-   *    错误一律中文（src/fsops.mjs 把系统错误码译成人话，不透出 Node/Windows 本地化原文）。
-   * 两个执行点各自拦一道：工具态（src/fsops.mjs，权威）+ guard（第二道锁）。
+   *    错误一律中文（src/files/fsops.mjs 把系统错误码译成人话，不透出 Node/Windows 本地化原文）。
+   * 两个执行点各自拦一道：工具态（src/files/fsops.mjs，权威）+ guard（第二道锁）。
    * ------------------------------------------------------------------------ */
   ctx.tools.register(asTool({
     name: 'mc_kit_fs',
@@ -2657,10 +2657,10 @@ export function apply(ctx, rawConfig) {
   /* ── 网页抓取（mc_kit_web_fetch）──
    * 宿主 `web_fetch` 在 MC 模式被我们关掉了（preset 的 tool-web 只挂 search），本工具补上这一块。
    * 🔴 2026-10-08 用户定："**全改成自己的可控逻辑，宿主的强关联就不要了**" —— 文本与图片都走
-   *    `src/webget.mjs`（插件自己的公网抓取：公网地址校验 + 地址钉死 + 只跟同源跳转 + 限大小/超时），
+   *    `src/web/webget.mjs`（插件自己的公网抓取：公网地址校验 + 地址钉死 + 只跟同源跳转 + 限大小/超时），
    *    不再经过宿主 `ctx.web`。好处：**一次请求**（按真实 Content-Type 判型，不必先试一次宿主）、
    *    不依赖宿主 `web` 服务、类型判定精确；代价：charset/解压/判定都自己扛，且**不支持代理**。
-   * 输出形态照抄宿主 `web_fetch`（`src/webfetch.mjs` 渲染 + 轻量 HTML→markdown）。
+   * 输出形态照抄宿主 `web_fetch`（`src/web/webfetch.mjs` 渲染 + 轻量 HTML→markdown）。
    * `reply` / `dist` 语义照 `mc_map` / `mc_height`（用户 2026-10-08："这个工具也加入 reply-dist"）。
    * 开关与域名/内容类型在「MC设置 → 联网搜索 → 网页抓取」；可见性（MC 白名单）与 guard 各收一道。 */
   ctx.tools.register(asTool({
@@ -2680,7 +2680,7 @@ export function apply(ctx, rawConfig) {
     output: richOutput,
     // 45s：留余量给 webget 自己的 30s 超时（那样报错是"抓取超时"，比工具级取消可读）
     timeoutMs: 45_000,
-    // ⚠️ 不声明 `isConcurrencySafe`：宿主那份 web_fetch 声明了，但 `src/tool-def.mjs` 的**内置** defineTool
+    // ⚠️ 不声明 `isConcurrencySafe`：宿主那份 web_fetch 声明了，但 `src/host/tool-def.mjs` 的**内置** defineTool
     //    （无宿主包时的兜底）明确不支持该 option（照抄宿主会静默走样，所以它选择抛错）。
     //    代价只是本工具在本轮里不与其它工具并发（宿主 tool registry 的默认档 = exclusive），不影响模型可见行为。
     async execute(args, exec) {
@@ -2700,7 +2700,7 @@ export function apply(ctx, rawConfig) {
       const dist = outputPathFor(args.dist, exec?.agent)   // 无工作区 + 相对路径 → 这里抛错
       const out = { url: raw }
 
-      // 一次请求（自己发）：公网-only + 地址钉死 + 只跟同源跳转 —— 见 src/webget.mjs
+      // 一次请求（自己发）：公网-only + 地址钉死 + 只跟同源跳转 —— 见 src/web/webget.mjs
       let got
       try {
         got = await fetchUrl(raw, { signal: exec?.signal })
@@ -2793,7 +2793,7 @@ export function apply(ctx, rawConfig) {
    *
    * 按顺序投递：
    *    ① `<工作区>/AGENTS.md`（开关 `injectWorkspaceAgentsMd`）—— 用户要求先投它
-   *    ② 内置提示词片段（见 src/prompt-segments.ts）
+   *    ② 内置提示词片段（见 src/prompt/prompt-segments.ts）
    *
    * 🔴 为什么走这条路：宿主注入工作区 `AGENTS.md` **不用 systemPrompt** ——
    *    `packages/context/agent-instructions` 把一条消息放进 `agent.inbox.nextStep`
@@ -2817,9 +2817,9 @@ export function apply(ctx, rawConfig) {
    *    而工具白名单（`tools.restrict`）+ guard 全靠 ctx，不碰任何宿主包 ——
    *    于是症状精确地是"**工具都在、提示词全无**"。
    *
-   * 现在统一走 `src/user-message.mjs`：**优先宿主实现，拿不到就用自带等价实现**
+   * 现在统一走 `src/host/user-message.mjs`：**优先宿主实现，拿不到就用自带等价实现**
    * （字段逐个对齐 `role` / `content` / `source` / `id`），并且解析失败会记一行日志。
-   * 看门狗（`src/watchdog.ts`）是同一次事故的第二处，也已切到同一个模块。
+   * 看门狗（`src/session/watchdog.ts`）是同一次事故的第二处，也已切到同一个模块。
    */
   if (pluginLoadNote) {
     logLine(`拿不到宿主的 createUserMessage（${pluginLoadNote}）→ 用插件自带的等价实现兜底（提示词与看门狗注入照常）`)
@@ -2967,7 +2967,7 @@ export function apply(ctx, rawConfig) {
     if (!cwd) return { delivered: false, todo: [], queued: 0, reason: 'no-workspace' }
     const inbox = agent.inbox
     if (!inbox || !Array.isArray(inbox.nextStep)) return { delivered: false, todo: [], queued: 0, reason: 'no-inbox' }
-    // 注：消息构造由 `src/user-message.mjs` 保证 —— 宿主实现拿不到就用自带等价实现，
+    // 注：消息构造由 `src/host/user-message.mjs` 保证 —— 宿主实现拿不到就用自带等价实现，
     //     所以这里**不再有"静默失败"的死角**。
 
     // 工作区 AGENTS.md 按工作区配置投递。
@@ -3028,7 +3028,7 @@ export function apply(ctx, rawConfig) {
   const noticeMessagesFor = (todo) => todo.map((it) => userMessage({
     content: [{ type: 'text', text: `Instructions from: ${it.rel}\n\n${it.text}` }],
     // source.kind 用 **v4 规范值** `plugin:whale_craft`（v4 会话格式**拒绝**裸露的 'plugin'；
-    // 宿主 createUserMessage 对 source 原样透传、不会替我们修正）—— 见 src/user-message.mjs 头注释
+    // 宿主 createUserMessage 对 source 原样透传、不会替我们修正）—— 见 src/host/user-message.mjs 头注释
     source: { kind: 'plugin:whale_craft', form: 'notice', summary: it.title },
   }))
 
@@ -3200,7 +3200,7 @@ export function apply(ctx, rawConfig) {
 
   const isMcModeAgent = (agent) => pluginConfig.isMcModePreset(mcPresetIdOf(agent))
 
-  /** MC+ 变体判据（MC 模式基础上开放标准模式全部工具）；名单与语义见 src/config.mjs isMcPlusPreset */
+  /** MC+ 变体判据（MC 模式基础上开放标准模式全部工具）；名单与语义见 src/config/config.mjs isMcPlusPreset */
   const isMcPlusAgent = (agent) => pluginConfig.isMcPlusPreset(mcPresetIdOf(agent))
 
   /**
@@ -3513,7 +3513,7 @@ export function apply(ctx, rawConfig) {
       }
 
       if (/^(read|edit|write|glob|grep|ls|cat|read_image)$/i.test(name)) {
-        // 受保护文件（AGENTS.md / config.json，src/protected.mjs）：**可读不可写**。
+        // 受保护文件（AGENTS.md / config.json，src/files/protected.mjs）：**可读不可写**。
         // 宿主文件工具里只有 write|edit 会写。
         // 判定 = 路径写法命中（裸名/含 .whale-craft 段）**或**解析到记忆根后正好是那个文件
         // （绝对路径不一定含 `.whale-craft` 段也照样判定）。
@@ -3550,7 +3550,7 @@ export function apply(ctx, rawConfig) {
       }
 
       // ③′ `mc_kit_fs`（文件系统写工具）：MC 模式同样限在记忆文件夹内；受保护文件/凭据不可删改。
-      //     权威防线在工具态（src/fsops.mjs 的包含式校验）；这里是白名单之外的硬锁。
+      //     权威防线在工具态（src/files/fsops.mjs 的包含式校验）；这里是白名单之外的硬锁。
       if (name.toLowerCase() === 'mc_kit_fs') {
         const root = memoryRootFor(workspaceOf(exec?.agent))
         if (!root) return '这个会话没有工作区——MC 模式的 mc_kit_fs 没有可用的记忆文件夹，已拒绝。'

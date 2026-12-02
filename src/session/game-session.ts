@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
 import { randomBytes } from 'node:crypto'
-import type { GameSessionId } from './types.ts'
+import type { GameSessionId } from '../types.ts'
 import { buildGameSessionCloseNotice } from './game-session-close.ts'
 import type { GameSessionCloseKind, GameSessionCloseNotice } from './game-session-close.ts'
 

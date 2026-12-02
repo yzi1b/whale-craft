@@ -3,7 +3,7 @@
 > 面向接手本仓库的 AI agent（**只给 agent 看、由 agent 维护**；需要人看的底层设计放 [`dev-docs/`](../dev-docs/)）。**先读这一页**，再按需进入各专题。
 > 仓库根有一份 [`AGENTS.md`](../AGENTS.md) 作为引导入口（DSH 宿主会把根 `AGENTS.md` 当工作区指令自动注入），
 > 它只放"先读这里 + 最硬的几条铁律 + 验证命令"，完整地图与铁律速查以本页为准。
-> 快照：whale_craft **0.2.0-beta.4**（开发中）；最低宿主为 **DSH 0.2.2-rc.1**，运行时只走声明式 preset 与 0.2.2 服务/事件契约。旧目录式 preset 代码已删除，仅保留用户数据迁移。registry 安装的 CJS resolver 宿主 bug 仍由 `src/resolver-shim.mjs` 临时规避（见 history.md F14）。
+> 快照：whale_craft **0.2.0-beta.4**（开发中）；最低宿主为 **DSH 0.2.2-rc.1**，运行时只走声明式 preset 与 0.2.2 服务/事件契约。旧目录式 preset 代码已删除，仅保留用户数据迁移。registry 安装的 CJS resolver 宿主 bug 仍由 `src/host/resolver-shim.mjs` 临时规避（见 history.md F14）。
 > 本文档写"机制与不变式（为什么）"；**细节以代码为准**，文档负责给地图与避坑指引。
 
 ## 项目一句话
@@ -27,9 +27,13 @@ DSH（DeepSeek Harness）原生插件：把一台无头 Minecraft 机器人（mi
 | `index.js`（~4k 行） | **host 半端入口**：`apply()` 装配一切 —— Config / McSession / Watchdog、37 个工具、HTTP API、提示词注入、MC模式/MC+模式 三档权限策略、归档保护、扩展加载 |
 | `presets/*.patch.yml` | 「MC模式」「MC+模式」两个 preset 的**声明式**定义（DSH 0.2.2；经 `dsh.bundle.patch` 数组随包挂载） |
 | `client.js`（~1.8k 行） | **浏览器半端 bundle**（手写 factory，无构建步骤，HMR 热更）：状态条 / MC设置弹窗 / 新会话页 hero 入口 |
-| `src/core.mjs`（~2k 行） | `McBot`：mineflayer 封装（连接/重连/动作/观察/协议护栏）；**不依赖 DSH**，可独立测试 |
-| `src/*.ts` | 新模块与逐步迁移后的模块；Node 24 原生执行可擦除类型语法，`tsc` 严格检查并构建到 `dist/`。共享类型见 `src/types.ts` |
-| `src/*.mjs` | 待逐步迁移的旧协作模块（core / config / accounts 等），仍由 index.js 组装 |
+| `src/minecraft/` | 独立于 DSH 的 `McBot`、坠落追踪、协议版本、服务器 ping 与 LAN 探测 |
+| `src/session/` | 游戏会话、结束通知、看门狗与看门狗配置 |
+| `src/host/` | DSH 消息构造、工具定义和模块解析兼容 |
+| `src/config/` | 全局与工作区配置、账户、服务器历史 |
+| `src/prompt/` | 内置提示词片段和连接提示词 |
+| `src/files/` · `src/image/` · `src/web/` | 文件操作与保护、图像与 PNG、网页抓取与渲染 |
+| `src/types.ts` | 跨目录共享类型 |
 | `tools/` | `check-core.mjs`（静态检查）、`dev.mjs`（隔离调试实例，**本机主用**） |
 | `selfcheck.mjs`（~3.5k 行） | 600+ 条离线断言：假 ctx 加载**真** `apply()`，不连 MC |
 | `scripts/` | `publish-npm.mjs`（本机手动发 npm）、`land-workflow-fix.mjs`（工作流文件落地）、`release.workflow.yml`（模板） |

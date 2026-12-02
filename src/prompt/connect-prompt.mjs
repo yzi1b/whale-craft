@@ -6,7 +6,7 @@
  * （真正的连接由 LLM 去调 `mc_connect` 完成；这里只负责"告诉它去连"）。
  *
  * 🔴 注入走**插件提示行**（`source.kind='plugin:whale_craft'`），**绝不冒充用户发言**
- *    （见 src/user-message.mjs 与 index.js 的注入处）。
+ *    （见 src/host/user-message.mjs 与 index.js 的注入处）。
  *
  * 扩展点：{@link CONNECT_PROMPT_APPENDERS} —— "**因属性而追加提示词**"的插槽。
  *   每项 `(ctx) => string`；非空返回值按数组顺序追加到正文末尾。默认空。

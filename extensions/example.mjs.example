@@ -8,7 +8,7 @@
  *   3. 怎么用 withTimeout 保护可能挂住的调用
  * ============================================================================
  */
-import { withTimeout } from '../src/core.mjs'
+import { withTimeout } from '../src/minecraft/core.mjs'
 
 export const name = 'example'
 

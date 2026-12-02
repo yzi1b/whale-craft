@@ -44,7 +44,7 @@ export async function apply(api) {
    `value is not lossless JSON`，整条工具直接失败。
 2. **任何可能永不 settle 的 await 都要套超时**。宿主没有硬中断能力
    （`tools/index.ts:219` 原话 "cannot hard-kill same-process code"），
-   一个卡住的工具会让整轮 turn / 停止按钮 / 插话全部失效。用 `src/core.mjs` 导出的
+   一个卡住的工具会让整轮 turn / 停止按钮 / 插话全部失效。用 `src/minecraft/core.mjs` 导出的
    `withTimeout` / `raceAbort`。
 3. **不要另开会话**（单脑约束）。要通知当前会话就用看门狗或 `sessionController.prompt`。
 4. 加完跑 `node whale_craft/tools/check-core.mjs` + `node whale_craft/selfcheck.mjs`，

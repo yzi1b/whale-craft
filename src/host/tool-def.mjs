@@ -5,7 +5,7 @@
  *    真实原因是 `index.js` 顶层**静态** import 了 `@deepseek-ai/dsh-tools` 与 `schemastery`，
  *    而它们是 **optional peer**（包管理器永远不装；宿主解析层在 desktop 上又喂不进来）
  *    ⇒ 模块**链接期**就失败，loader 拿不到 fiber。同一个坑本仓库在 dsh-llm 上踩过一次
- *    （见 src/user-message.mjs 头注释），所以这里沿用同一条路：**宿主优先，拿不到用内置**。
+ *    （见 src/host/user-message.mjs 头注释），所以这里沿用同一条路：**宿主优先，拿不到用内置**。
  *
  * 内置实现与宿主逐字对齐的两处关键（对不上会静默走样，"无宿主模拟"自检会当场红）：
  *   ① JSON Schema 的 **key 顺序**：标量 `{type, 然后 description/title/default/examples, enum, const}`；

@@ -1,5 +1,5 @@
 // -*- coding: utf-8 -*-
-import type { JsonObject } from './types.ts'
+import type { JsonObject } from '../types.ts'
 
 export interface WatchdogItemConfig extends JsonObject {
   record: boolean

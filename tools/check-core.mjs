@@ -7,7 +7,7 @@
 //      插件整树加载失败、主实例起不来。
 //   ② config.mjs 里两行粘成一行（`…DEFAULT_CONFIG))const SECRET_KEYS…`）→ 只有 import 到它才会炸；
 //      而当时这个脚本**只查 core.mjs**，于是它在"上主实例之前"什么都没说。
-//   → 现在：src/*.{mjs,ts} + index.js + client.js + selfcheck.mjs + tools/*.{mjs,ts} **全部** --check，
+//   → 现在：src/ 全树 + index.js + client.js + selfcheck.mjs + tools/ 全树 **全部** --check，
 //     再把"纯模块"逐个真 import 一遍（抓坏导出/循环引用这类 --check 看不出的问题）。
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
-const core = join(root, 'src', 'core.mjs')
+const core = join(root, 'src', 'minecraft', 'core.mjs')
 
 const listOf = (dir, extensions = ['.mjs', '.ts']) => {
   const out = []

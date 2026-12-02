@@ -1758,7 +1758,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
         h('span', { 'data-wc-cn-src': '' }, `（${(ACCT_TYPE[a.type] ?? {}).label ?? a.type}）`))
       const current = accts.find((x) => x.innerID === accountId)
       // 局域网行：满了 / 版本不支持 → 标红；点它**直接连接**（不填输入框、不记历史）
-      // 版本支持与否由**后端**（probeLan → src/mcversion.mjs）算好，这里只读 `supported`：
+      // 版本支持与否由**后端**（probeLan → src/minecraft/mcversion.mjs）算好，这里只读 `supported`：
       //   true=支持（绿）／false=不支持（红，快照也走这条）／null=未知（按支持处理）。
       const lanFull = (s) => Boolean(s?.players && s.players.max != null && s.players.online != null && s.players.online >= s.players.max)
       const lanVersionOk = (s) => s?.supported !== false

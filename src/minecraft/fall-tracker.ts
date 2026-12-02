@@ -1,5 +1,5 @@
 // -*- coding: utf-8 -*-
-import type { BlockPosition, JsonObject } from './types.ts'
+import type { BlockPosition, JsonObject } from '../types.ts'
 
 export interface FallSample {
   position: BlockPosition
