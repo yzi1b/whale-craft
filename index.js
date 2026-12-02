@@ -33,7 +33,6 @@ import { McBot, lossless, logLine, libraryInfo } from './src/core.mjs'
 import { defineTool, toolDefKind } from './src/tool-def.mjs'
 import { createPromptSegmentInjector, loadPromptSegments, promptEnvironmentHash, readSegmentBatch } from './src/prompt-segments.ts'
 import { Watchdog } from './src/watchdog.ts'
-import { MemoryStore } from './src/memory.mjs'
 import { PluginConfig, DEFAULT_CONFIG, resolveStateDir } from './src/config.mjs'
 import { renderFetchText, WEB_FETCH_MAX_OUTPUT_CHARS } from './src/webfetch.mjs'
 import { fetchUrl, decodeBodyText, contentTypeAllowed, WEB_IMAGE_FORMATS } from './src/webget.mjs'
@@ -441,23 +440,6 @@ export function apply(ctx, rawConfig) {
         logLine(`已把${label}搬出工作区：${from} → ${to}`)
       } catch (e) { logLine(`${label}搬迁失败（保留旧位置）：${e.message}`) }
     }
-  }
-
-  /** 按工作区缓存 MemoryStore（同一工作区不重复扫盘）；**没有工作区 → null** */
-  const memoryCache = new Map()
-  const memoryFor = (cwd) => {
-    const root = memoryRootFor(cwd)
-    if (!root) return null
-    let store = memoryCache.get(root)
-    if (!store) {
-      migrateWorkspaceState(cwd)
-      // 🔴 `create:false`：**读**记忆不该顺手把 `.whale-craft/` 建出来。
-      //    记忆目录由 MC 模式会话初始化。
-      //    （用户 2026-09-16 定），由 `ensureMemoryRoot` 显式做。
-      store = new MemoryStore(root, { create: false })
-      memoryCache.set(root, store)
-    }
-    return store
   }
 
   /** 读取工作区规则配置。 */
@@ -1879,7 +1861,6 @@ export function apply(ctx, rawConfig) {
         },
         limits: {
           sequence: { steps: 64, budgetMs: 600_000 },
-          memory: { textBytes: 256 * 1024, blobBytes: 16 * 1024 * 1024, files: 2000, depth: 5 },
           eventsQueued: 200,
           timeoutsMs: { lookAt: 4000, equip: 6000, dig: 25000, place: 6000, flyTo: 30000 },
         },
@@ -3163,7 +3144,31 @@ export function apply(ctx, rawConfig) {
         mkdirSync(root, { recursive: true })
         logLine(`已在工作区建立记忆目录：${root}`)
       }
-      try { if (memoryFor(cwd).ensureReadme()) logLine(`已写入默认记忆索引：${join(root, 'README.md')}`) } catch (e) { logLine(`写默认索引失败：${e.message}`) }
+      migrateWorkspaceState(cwd)
+      const readme = join(root, 'README.md')
+      try {
+        if (!existsSync(readme)) {
+          writeFileSync(readme, [
+            '# 麦块记忆 · 总索引（由 AI 维护）',
+            '',
+            '> 这个文件是**我**（AI）维护的索引，不是插件生成的——新增/改动了记忆文件就顺手更新它。',
+            '> 每个服务器一个子文件夹；通用（不限服务器）的放 `_global/`。',
+            '> 图片等非文本文件直接放对应文件夹里（例如 `mc.example.com/maps/xxx.png`）。',
+            '',
+            '## 通用（_global）',
+            '',
+            '_(待补充)_',
+            '',
+            '## 按服务器',
+            '',
+            '_(待补充)_',
+            '',
+          ].join('\n'), { encoding: 'utf8', flag: 'wx' })
+          logLine(`已写入默认记忆索引：${readme}`)
+        }
+      } catch (e) {
+        if (e.code !== 'EEXIST') logLine(`写默认索引失败：${e.message}`)
+      }
       const mig = migrateWorkspaceConfig(root, { injectWorkspaceAgentsMd: pluginConfig.legacyWorkspaceAgentsMd() })
       if (mig.created) logLine(`已建立工作区配置：${wsConfigPath(root)}`)
       if (mig.error) logLine(`工作区配置迁移跳过（不影响使用）：${mig.error}`)
@@ -3735,7 +3740,7 @@ export function apply(ctx, rawConfig) {
   /* ─────────── 扩展点：其他 Agent 往 extensions/ 丢文件就能加工具 ───────────
    * 需求 6 的另一半："其他 Agent 要保留为它做扩展、写 Agent 的能力"。
    * 任何 .mjs 导出 `apply(api)` 即可；api 里给了 asTool / getSession / registry /
-   * memory / ctx / config。这样别的会话可以给它加能力而**不用改这个文件**。
+   * workspaceOf / ctx / config。这样别的会话可以给它加能力而**不用改这个文件**。
    * 说明文档：whale_craft/extensions/README.md
    * ------------------------------------------------------------------------ */
 
@@ -3750,7 +3755,7 @@ export function apply(ctx, rawConfig) {
         try {
           const mod = await import(new URL(`./extensions/${f}`, import.meta.url).href)
           if (typeof mod.apply === 'function') {
-            await mod.apply({ ctx, config, registry, asTool, getSession, memoryFor, workspaceOf, logLine })
+            await mod.apply({ ctx, config, registry, asTool, getSession, workspaceOf, logLine })
             const label = mod.name ?? f
             logLine(`扩展已加载：${label}`)
             ctx.logger?.info?.(`[whale_craft] 扩展已加载：${label}`)

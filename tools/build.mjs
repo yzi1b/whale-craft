@@ -16,11 +16,7 @@ execFileSync(process.execPath, [tsc, '--project', join(root, 'tsconfig.build.jso
 const promptPath = join('dev-docs', 'prompt-translated', 'segments')
 cpSync(join(root, promptPath), join(dist, promptPath), { recursive: true })
 
-const smoke = join(dist, 'src', 'ts-platform.js')
-if (!existsSync(smoke)) throw new Error('TypeScript 构建未生成 dist/src/ts-platform.js')
 if (!existsSync(join(dist, 'index.js'))) throw new Error('TypeScript 构建未生成发布入口 dist/index.js')
-const built = await import(`${pathToFileURL(smoke).href}?built=${Date.now()}`)
-if (built.TS_PLATFORM?.nativeTypeStripping !== true) throw new Error('TypeScript 构建产物无法加载或内容错误')
 const { loadPromptSegments } = await import(pathToFileURL(join(dist, 'src', 'prompt-segments.js')).href)
 loadPromptSegments(pathToFileURL(join(dist, promptPath) + '/'))
 

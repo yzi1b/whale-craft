@@ -14,7 +14,6 @@
 | `desktop` profile 由应用独占 | CLI 拒绝启动它，`dsh plugin` 也得等应用完全退出（profile 有 lock） |
 | desktop profile 的插件管理 | **只有桌面安装自带的这份 CLI** 能管（带 `manageDesktopProfile: true`）；npm 全局的 dsh 会被拒 |
 | 宿主 Node 运行时 | `<安装根>/resources/runtime/` |
-| 老 `tools/isolate.mjs start` | 需要 DSH **源码 checkout**（`DSH_ROOT/apps/cli/src/bin.ts`）——在本机**起不来**，日常用 `npm run dev:web` / `dev:desktop`（`tools/dev.mjs`） |
 
 `tools/dev.mjs` 按目标选**两套运行时**：**web / link 用 PATH 上的 npm 全局 dsh**（`@deepseek-ai/dsh`，见上表——web 不该被那几百 MB 的桌面应用绑架）；**desktop 才用桌面安装自带的那份 CLI**（desktop profile 只有它能管）。桌面安装的定位走**注册表卸载项**（`InstallLocation`），所以装在 `D:\` 这种非 C: 盘也找得到 —— 光看 `%ProgramFiles%` / `%LOCALAPPDATA%\Programs` 会漏（真踩过：装在 D: 上就一路报"没有 exe / app.asar"）。
 
@@ -28,7 +27,7 @@
 - 诊断/清理只动自己创建的东西；删软链前先 `lstatSync().isSymbolicLink()` 确认。
 
 **Why（两次真事故）**：
-1. 更早的 e2e 清场步骤把用户刚加的认证服务器删了 → `tools/isolate.mjs` 就是为立这条规矩；
+1. 更早的 e2e 清场步骤把用户刚加的认证服务器删了 → 调试实例须独立保存插件状态；
 2. 2026-09-30 `runDsh` 漏传 `DSH_HOME`，一条 `dsh plugin add link:` 把**生产 web profile** 的 whale_craft 从 npm 版换成了本地 link。
 
 用户 2026-09-30 在两个方案里明确选了"独立 home + 拷凭据、生产不动"——这就是默认路线。
@@ -68,17 +67,11 @@ npm run dev:stop              # 按 pidfile 停实例
 - `desktop` 子命令注意：首次没有 `profiles/desktop/package.json` 时**要先让桌面应用自己建**（脚本会启动 GUI 轮询 90×2s）；`desktopAppRunning()` 用 PowerShell 查进程命令行、判据是"不含 `--expose-internals`"（因为 CLI/web 实例也叫同名 exe）。
 - `status`/`stop` 只认 pidfile 里的 pid，绝不广谱杀进程。
 
-## 4. `tools/isolate.mjs`（老方式，供 e2e/整树验证）
-
-- `start` 需要 **DSH 源码 checkout**（`DSH_ROOT` 环境变量或 `--dsh-root`，要求存在 `apps/cli/src/bin.ts`），用当前 node `--import tsx/esm` 直接跑源码 CLI；`status` 用 netstat 查端口；`stop` 只杀自己记录的 pid。
-- 隔离不变量：`WHALE_CRAFT_STATE_DIR=logs/isolate-state`（副本）、**`WHALE_CRAFT_NO_PRESET_WRITE=1`**（preset 根在真实 `~/.dsh/.agent-presets` 无法重定向，与生产共用——所以禁止写）。记忆根**不再重定向**：隔离实例要用一个**独立临时工作区**开会话（记忆落它的 `.whale-craft`）。
-- 与 `dev.mjs` 同源约定（FORBIDDEN 端口、39901 起）；日常开发用 dev.mjs，isolate 用于"整树加载"级别的验收。
-
-## 5. `selfcheck.mjs` 套件
+## 4. `selfcheck.mjs` 套件
 
 - **形态**：假 ctx（工具注册表、sessionController、jobs、agentPresets…全部 stub）+ 加载**真** `apply()`；用 `console.log('  ✅/❌ …')` 输出；只有 `apply()` 抛错才 `exit 1`，末尾恒 `process.exit(0)`。
 - **污染隔离**：`MC_LOG` → `logs/selfcheck.log`；`WHALE_CRAFT_DIR`（全局配置）→ `mkdtemp` 临时目录（构造用 `fileURLToPath` 而非 `new URL().pathname`——中文用户名路径会被百分号编码，2026-09-24 卡过自检）。**记忆根没有 env 阀门**：靠给测试 agent 一个 `mkdtemp` **临时工作区** cwd，记忆落在它的 `.whale-craft`（2026-10-08 起）。
-- **覆盖分组**（节标题）：超时保护单元｜工具面与参数｜每会话实例分离｜未连接行为｜看门狗 v2（含断线同步、等待被打断）｜mc_act/give/sequence/stop｜状态条停止不取消 LLM｜MC设置 HTTP（真路由 + 信任栅栏）｜玩家说话辨认｜记忆树｜图像地图｜扩展点｜归档保护｜提示词注入单通道与去重｜配置+权限隔离｜协议护栏禁发未知包｜幽灵在线｜账户/凭据分离｜受保护文件（AGENTS.md/config.json 可读不可写）｜认证 URL｜未处理拒绝不留患｜唤醒投递（必须提示词注入）｜job 结算｜事件队列单一写入方｜无 OP 建造｜放置判据（与 minecraft-data 真值表比对）｜mc_connect 全参数｜client bundle 静态断言｜mc_lan/mc_ping｜设置页 UI 静态断言｜打包完整性｜**宿主包缺省**（内置 defineTool 与宿主逐字对拍 + 无宿主模拟子进程）。
+- **覆盖分组**（节标题）：超时保护单元｜工具面与参数｜每会话实例分离｜未连接行为｜看门狗 v2（含断线同步、等待被打断）｜mc_act/give/sequence/stop｜状态条停止不取消 LLM｜MC设置 HTTP（真路由 + 信任栅栏）｜玩家说话辨认｜工作区初始化与迁移｜图像地图｜扩展点｜归档保护｜提示词注入单通道与去重｜配置+权限隔离｜协议护栏禁发未知包｜幽灵在线｜账户/凭据分离｜受保护文件（AGENTS.md/config.json 可读不可写）｜认证 URL｜未处理拒绝不留患｜唤醒投递（必须提示词注入）｜job 结算｜事件队列单一写入方｜无 OP 建造｜放置判据（与 minecraft-data 真值表比对）｜mc_connect 全参数｜client bundle 静态断言｜mc_lan/mc_ping｜设置页 UI 静态断言｜打包完整性｜**宿主包缺省**（内置 defineTool 与宿主逐字对拍 + 无宿主模拟子进程）。
 - **无宿主模拟**（2026-10-04，issue #5）：`tools/no-host-init.mjs`（module.register 解析钩子）屏蔽 `@deepseek-ai/dsh-tools`/schemastery 后**再跑一遍 selfcheck**（子进程），并逐字比对 35 个工具的注册形状——本机 link 安装测不出的问题靠它钉住；发布侧另有 `tools/check-standalone-import.mjs`（干净安装 import 回归，CI 必跑，改回静态 import 必红）。
 - **加断言的惯例**：断言要打在**真实实现**上（别只测 stub）；曾有"集成断言假绿"（复制完 preset 要改 persona/关 shell 那两条测不到）与"前端拿不到真路由"（真机 404）的教训，所以有一条专门**打真路由**的断言。计数口径：README 里写的 726/686 是历史数字，以实际运行为准（当前 600+ ✅）。
 - **保持快**（2026-11-08 优化，167s → ~34s）：自检是日常高频命令，**别用真实等待去验上限**。
@@ -87,20 +80,20 @@ npm run dev:stop              # 按 pidfile 停实例
   - 时长夹取这类纯计算抽成纯函数（如 `lanWaitMs`），别真等 15 秒。
   - 网络协议测试保留真实回环/本地服务（那是在验实现），但超时参数取满足断言的最小值。
 
-## 6. 调试技巧
+## 5. 调试技巧
 
 - **日志**：插件日志 `$DSH_HOME/whale_craft/logs/whale-craft.log`（`MC_LOG` 可覆盖；启动时同时进宿主 logger）。自检日志 `logs/selfcheck.log`。
 - **会话内诊断**：`mc_debug_diag`（物理/控制位/收包 + `promptInjection` 投递状态；需开启调试开关）；结构化事件用 `mc_watchdog_queue`；`GET /api/mc/mode?sessionId=` 有注入诊断。
 - **真机验收文化**：本项目修 bug 讲究"真机复现 → 修 → 真机验收"（CHANGELOG 每条修复都带现象/根因/修法/验收）。能起本地 MC 服务端就起，别只靠自检。
 - **别信"状态在撒谎"**：历史多次出现"界面/AI/工具三处一起撒谎"（断线后仍显示在游戏中、幽灵在线）。改状态相关代码时，同步核对：`McBot.online`、`McSession.modeView()`、`/api/mc/status`、client 状态条、结构化看门狗事件——五处要一致。
 
-## 7. DSH 升级敏感清单（升级后逐项自查）
+## 6. DSH 升级敏感清单（升级后逐项自查）
 
 完整清单见 [architecture.md §13](architecture.md)。最常踩的：`agent/pre-step` 必须 `next()`；`tools.restrict` 黏性；`archiveSession` 内部方法包装；声明式 preset 的行 id / composition 与 `agentPresets.recompose()` 契约；`@deepseek-ai/dsh-llm` 的 `createUserMessage`；`sessionController.prompt` 是 @Remote。
 
 另外，插件在 `package.json` 里声明了受支持的 DSH 运行时范围（`engines.dsh` + dsh peer 均为 `>=0.2.2-rc.1 <0.3.0`）：**DSH 升到范围外时，新安装会被拒、已装的会在启动时被跳过**（stderr 一行 `skipping profile bundle`）——这是有意为之的围栏，不是 bug；处理方式见 [release.md §7](release.md)（豁免命令或改范围发新版）。
 
-## 7.1 依赖升级敏感清单（mineflayer / minecraft-data）
+## 6.1 依赖升级敏感清单（mineflayer / minecraft-data）
 
 宿主之外，这两个依赖也直接决定"能不能连上某个版本"，升级后逐项自查：
 
@@ -109,7 +102,7 @@ npm run dev:stop              # 按 pidfile 停实例
 - **新增版本数据要"先查后发"**：确认 `mcData(协议号)` 非 null、且当前 `play/toServer` 映射里确实有目标包名，才谈"支持某新版本"；否则宁可不发（protodef 对未知包名会静默编码成 id=0，曾把 `player_input` 写成 `accept_teleportation` → 秒踢，见 D1）。
 - **`presets/*.patch.yml` 的 `name:` 能否解析**：宿主升级会删/改工具子路径（F24 的事故）。改完 preset 或升级 DSH 后，把里面所有 `name:` 逐个 `require.resolve` 一遍。
 
-## 8. 仓库约定
+## 7. 仓库约定
 
 - **ESM**（`"type":"module"`，Node ≥22），只用 `node:` 前缀内置模块；**无构建步骤**（client.js 是手写 bundle）。
 - **行尾统一 LF**（`.gitattributes`，`text=auto eol=lf`）；二进制扩展名声明 `binary`——自检有按行匹配断言，行尾漂移会红。
@@ -118,7 +111,7 @@ npm run dev:stop              # 按 pidfile 停实例
 - `package.json` 的 `files` 白名单决定 npm 包内容——新增运行期文件（如新 src 模块）要**同时**更新它和 CI 打包核对断言、selfcheck 的打包断言。
 - 改动结构性内容后同步更新本目录（agent-docs/）。
 
-## 9. 事故防呆速查（写代码前扫一眼）
+## 8. 事故防呆速查（写代码前扫一眼）
 
 | 场景 | 防呆 |
 | --- | --- |

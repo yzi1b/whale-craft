@@ -47,7 +47,7 @@
 
 - **check 矩阵**：ubuntu（Node 22 / 24）+ windows（Node 22）→ `npm ci` → `typecheck` → `check-core` → `selfcheck` → `build`；
 - **package job**（全绿后）：`npm pack` 核对 tarball —— 必含
-  `package.json/index.js/client.js/selfcheck.mjs/cordis.patch.yml/LICENSE/README.md/tools/check-core.mjs/src/types.ts/src/ts-platform.ts`；
+  `package.json/index.js/client.js/selfcheck.mjs/cordis.patch.yml/LICENSE/README.md/tools/check-core.mjs/src/types.ts`；
   **不得**混进 `node_modules/`、`logs/`、`accounts.json`、`config.json`、`.whale-craft`；上传 artifact。
 
 ## 4. 落地 / 修工作流文件（workflow scope 坑）

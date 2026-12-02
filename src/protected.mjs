@@ -44,16 +44,8 @@ export const SECRETS_DIR_RE = /[/\\]secrets[/\\]/i
 /** 会写文件的宿主工具（read|glob|grep|ls|cat|read_image 是只读的，放行） */
 export const WRITE_FILE_TOOLS = /^(write|edit)$/i
 
-/** 会写文件的记忆工具动作（read/index/search 放行） */
-export const MEMORY_WRITE_ACTIONS = new Set(['append', 'write', 'delete', 'put'])
-
 /** 统一的拒绝文案（guard 用） */
 export function rejectionText () {
   return '受保护文件（AGENTS.md / config.json）对 MC 模式**只读**，AI 不能改写。'
     + '如需修改，请由用户直接编辑工作区里的文件。'
-}
-
-/** 记忆工具写受保护文件时的错误文案（safePath 的读放行由各写方法显式拒绝） */
-export function protectedWriteError (rel) {
-  return `受保护文件（${rel}）对 AI **只读**。如需修改，请由用户直接编辑工作区里的文件。`
 }

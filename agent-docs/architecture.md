@@ -107,7 +107,7 @@ DSH host 进程
 - **片段对账**由 `src/prompt-segments.ts` 实现。用户消息或用户点击连接按钮触发环境比较。环境指纹变化时，从 `session.deriveMessages()` 收集可见片段的命名空间与正文哈希。前驱也必须在可见上下文里。
 - **压缩补投**在 `compaction/end` 发布完成后补齐丢失的独立片段。宿主发布会话事件时禁止重入 append，因此在微任务中追加；`agent/pre-step` 也会检查有无未处理的压缩。详细契约见 [片段提示词注入系统](../dev-docs/prompt-system/prompt-segment.md)。
 - **文件提示去重**使用 `noticeLedger`、会话日志回读和 inbox 队列检查。切出 MC 模式时清理尚未投递的规则提示。已进入可见上下文的内置片段仍参与去重。
-- **受保护文件对 MC 模式 AI 只读**。文件工具 guard 和 `MemoryStore` 使用 `src/protected.mjs` 判断 `AGENTS.md` 和 `config.json`。
+- **受保护文件对 MC 模式 AI 只读**。宿主文件工具 guard 和 `mc_kit_fs` 共用 `src/protected.mjs` 判断 `AGENTS.md` 和 `config.json`。
 - **消息构造**走 `src/user-message.mjs`：宿主 `@deepseek-ai/dsh-llm` 的 `createUserMessage` 优先、拿不到用自带等价实现 —— 因为该包曾漏进依赖声明，导致"工具都在、提示词全无"（详见 [history.md](history.md)）。
 
 ## 7. MC模式 / MC+模式 与权限隔离（三档）
@@ -220,7 +220,7 @@ kind 变化先 release 再套新）：
 | 工作区 AGENTS.md 投递配置 | `<会话工作区>/.whale-craft/config.json` |
 | 调试实例的一切 | `.dev/home/`（隔离 DSH_HOME，gitignored） |
 
-环境变量阀门：`MC_LOG`（日志路径）、`DSH_HOME`、`WHALE_CRAFT_DIR` / `WHALE_CRAFT_STATE_DIR`（自检/隔离用状态目录）、`WHALE_CRAFT_NO_PRESET_WRITE`（禁止写 preset）。
+环境变量阀门：`MC_LOG`（日志路径）、`DSH_HOME`、`WHALE_CRAFT_DIR` / `WHALE_CRAFT_STATE_DIR`（自检/隔离用状态目录）。
 （记忆根**没有**环境变量阀门：固定 `<会话工作区>/.whale-craft`，调试也用专门的调试工作区 —— 2026-10-08 删掉了旧的 `WHALE_CRAFT_MEMORY_DIR`。）
 
 ## 13. 宿主耦合点 / DSH 升级敏感清单

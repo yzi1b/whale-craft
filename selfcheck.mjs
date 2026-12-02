@@ -1096,93 +1096,6 @@ console.log('\n--- 文件系统操作（mc_kit_fs）---')
   }
 }
 
-// ── 记忆（需求 6 v3）：固定 .whale-craft + AI 维护的 README 索引 + 任意格式 ──
-console.log('\n--- 记忆能力（.whale-craft / README 索引 / 任意格式）---')
-{
-  const { MemoryStore } = await import('./src/memory.mjs')
-  const { mkdtempSync, readFileSync, existsSync, readdirSync, writeFileSync } = await import('node:fs')
-  const { tmpdir } = await import('node:os')
-  const { join } = await import('node:path')
-  const root = join(mkdtempSync(join(tmpdir(), 'whale-mem-')), '.whale-craft')
-  const mem = new MemoryStore(root)
-
-  console.log(`  ${mem.list().length === 0 ? '✅' : '❌'} 新库为空（README 不算记忆条目）`)
-  mem.ensureReadme()
-  console.log(`  ${/由 AI 维护/.test(readFileSync(mem.readmePath, 'utf8')) ? '✅' : '❌'} README.md 骨架就位（写明由 AI 维护索引）`)
-
-  // 通用（不给 server）→ _global/；指定服务器 → 独立文件夹
-  mem.append({ topic: 'owner', text: '用户在游戏里叫 <user>' })
-  mem.append({ topic: 'landmarks', server: 'mc.example.com', text: '出生点 (12,70,-4)' })
-  mem.append({ topic: 'landmarks', server: 'mc.example.com', text: '某人的房子 (100,64,100)' })
-  mem.append({ topic: 'notes', server: 'ih.example.com', text: 'ih 是生存服' })
-
-  const dirs = readdirSync(root)
-  const hasGlobal = dirs.includes('_global')
-  const hasmc = dirs.includes('mc.example.com')
-  const hasIh = dirs.includes('ih.example.com')
-  console.log(`  ${hasGlobal && hasmc && hasIh ? '✅' : '❌'} 按服务器分独立文件夹：${dirs.join(' / ')}`)
-  console.log(`  ${existsSync(join(root, 'mc.example.com', 'landmarks.md')) ? '✅' : '❌'} 文件落在对应服文件夹里`)
-
-  // 同 key 覆盖（不堆积）
-  mem.append({ topic: 'owner', text: '用户在游戏里叫 <user>（服主）', key: '名字' })
-  const dup = mem.list().filter((f) => f.rel === '_global/owner.md')
-  console.log(`  ${dup.length === 1 && dup[0].entries === 2 ? '✅' : '❌'} append 同 key 覆盖、不堆积（owner.md 仍 1 个文件 / ${dup[0]?.entries} 条）`)
-
-  // 查：读；改：整文件覆盖
-  const r = mem.read({ path: 'mc.example.com/landmarks.md' })
-  console.log(`  ${/出生点/.test(r.content) && r.kind === 'text' ? '✅' : '❌'} read 返回文本内容`)
-  try { mem.read({ path: 'mc.example.com/nope.md' }); console.log('  ❌ 读不存在的竟然成功') }
-  catch (e) { console.log(`  ${/现有文件/.test(e.message) ? '✅' : '❌'} 读不存在的报错并列出已有文件`) }
-  mem.write({ path: 'mc.example.com/landmarks.md', content: '# mc 地标\n\n## 出生点\n- (12,70,-4)\n\n## 建筑\n- 某人的房子 (100,64,100)\n' })
-  console.log(`  ${/## 出生点/.test(mem.read({ path: 'mc.example.com/landmarks.md' }).content) ? '✅' : '❌'} write 整文件覆盖（可写小标题）`)
-
-  // 🆕 任意格式：不再是"只收 md"
-  mem.write({ path: 'mc.example.com/coords.json', content: '{"spawn":[12,70,-4]}' })
-  mem.write({ path: 'mc.example.com/notes.txt', content: '随便一段纯文本' })
-  const j = mem.read({ path: 'mc.example.com/coords.json' })
-  const t2 = mem.read({ path: 'mc.example.com/notes.txt' })
-  console.log(`  ${j.kind === 'text' && /spawn/.test(j.content) && t2.kind === 'text' ? '✅' : '❌'} 任意格式读写（.json / .txt 都行）`)
-
-  // 🆕 图片/任意文件：put 进来 + read 出去
-  const { encodePng } = await import('./src/png.mjs')
-  const src = join(root, 'src.png')
-  writeFileSync(src, encodePng(16, 16, new Uint8Array(16 * 16 * 4).fill(180)))
-  const put = mem.put({ source: src, path: 'mc.example.com/maps/地标塔.png' })
-  console.log(`  ${/maps\/地标塔\.png/.test(put.saved) && put.kind === 'image' ? '✅' : '❌'} put 把文件存进记忆（任意子目录）：${put.saved}`)
-  const rd = mem.read({ path: put.saved })
-  console.log(`  ${rd.kind === 'image' && rd.mediaType === 'image/png' && rd.bytes > 0 ? '✅' : '❌'} read 图片返回 image + mediaType（工具层做附件 → 模型能直接看到）`)
-
-  // 🆕 二进制嗅探：不认识的扩展名也不当文本读
-  writeFileSync(join(root, 'mc.example.com', 'blob.bin'), Buffer.from([0, 1, 2, 3, 0, 9]))
-  console.log(`  ${mem.read({ path: 'mc.example.com/blob.bin' }).kind === 'binary' ? '✅' : '❌'} 二进制文件识别为 binary`)
-
-  // 路径安全：穿越/绝对路径仍全拒（非 md 现在**允许**，这是行为变更）
-  const bad = [
-    ['../../etc/passwd', '上级穿越'],
-    ['/abs/path.md', '绝对路径'],
-    ['mc.example.com/../secret.md', '中间穿越'],
-    ['a/b/c/d/e/f.md', '太深'],
-  ]
-  const escaped = bad.filter(([p]) => { try { mem.safePath(p); return true } catch { return false } })
-  console.log(`  ${escaped.length === 0 ? '✅' : '❌'} 路径锁死在 .whale-craft 内（${bad.length} 个用例全被拒）`)
-  console.log(`  ${mem.safePath('mc.example.com/地标.md').rel === 'mc.example.com/地标.md' ? '✅' : '❌'} 中文文件名可用`)
-
-  // 注入文本 = README（AI 维护）+ 自动目录树
-  mem.write({ path: 'README.md', content: '# 麦块记忆索引（自检）\n\n- 通用：_global/owner.md\n' })
-  const idxText = mem.indexText()
-  console.log(`  ${/麦块记忆索引/.test(idxText) && /coords\.json/.test(idxText) ? '✅' : '❌'} 注入文本 = README 正文 + 自动目录树（${idxText.length} 字）`)
-  console.log(`  ${/动手前先读|自动生成/.test(idxText) ? '✅' : '❌'} 目录树带"自动生成、永远准"的说明`)
-
-  // 搜（只搜文本）+ 删（文件 / 目录）
-  const s = mem.search({ query: '某人的房子' })
-  console.log(`  ${s.matched >= 1 && s.hits[0].path === 'mc.example.com/landmarks.md' ? '✅' : '❌'} search 跨文本文件命中并给出文件+行号`)
-  mem.delete({ path: 'ih.example.com/notes.md' })
-  console.log(`  ${!existsSync(join(root, 'ih.example.com', 'notes.md')) ? '✅' : '❌'} delete 删文件（服务器文件夹保留）`)
-  mem.delete({ path: 'mc.example.com/maps' })
-  console.log(`  ${!existsSync(join(root, 'mc.example.com', 'maps')) ? '✅' : '❌'} delete 可整目录删`)
-
-}
-
 // ── 图像地图（需求 7）──
 console.log('\n--- 图像地图 ---')
 {
@@ -1227,7 +1140,7 @@ console.log('\n--- 扩展点 ---')
   console.log(`  ${existsSync(dir + 'README.md') ? '✅' : '❌'} 扩展文档存在（其他 Agent 照它写）`)
   const tpl = readFileSync(dir + 'example.mjs.example', 'utf8')
   console.log(`  ${/export async function apply/.test(tpl) ? '✅' : '❌'} 模板符合契约（导出 apply(api)）`)
-  const api = ['asTool', 'getSession', 'registry', 'memory', 'logLine']
+  const api = ['asTool', 'getSession', 'registry', 'logLine']
   const missing = api.filter((k) => !tpl.includes(k) && !tpl.includes('api.'))
   console.log(`  ${missing.length ? '⚠️ ' : '✅'} 模板演示了关键 api（缺失项即使未演示也不影响加载）`)
 }
@@ -2035,7 +1948,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     fire('agent/created', seedAgent)
     const wsRoot = join(ws, '.whale-craft')
     const wsReadme = join(wsRoot, 'README.md')
-    assert.equal(existsSync(wsReadme), true)
+    assert.match(readFileSync(wsReadme, 'utf8'), /由 AI 维护/)
     assert.deepEqual(JSON.parse(readFileSync(join(wsRoot, 'config.json'), 'utf8')), { schema: 1 })
     assert.equal(existsSync(join(wsRoot, 'RULES.md')), false)
 
@@ -2070,9 +1983,13 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
       try {
         const wsNew = mkdtempSync(join(tmpdir(), 'whale-mignew-'))
         mkdirSync(join(wsNew, '.whale-craft'), { recursive: true })
+        const existingReadme = join(wsNew, '.whale-craft', 'README.md')
+        const customReadme = '# 用户已有索引\n'
+        writeFileSync(existingReadme, customReadme, 'utf8')
         writeFileSync(join(wsNew, '.whale-craft', 'config.json'), '{"schema":1,"rulesVersion":"9.0.0"}\n', 'utf8')
         const newAgent = { id: 'sess-MIGNEW', session: mkSession2(wsNew), ctx: makeAgentCtx('minecraft'), inbox: mkInbox() }
         fire('agent/created', newAgent)
+        assert.equal(readFileSync(existingReadme, 'utf8'), customReadme)
         const notMoved = existsSync(join(wsNew, '.whale-craft', 'config.json')) && !existsSync(stateCfg)
         console.log(`  ${notMoved ? '✅' : '❌'} 🔴 新格式的工作区 config.json 不会被打扫遗留的迁移搬走（防再犯：它在旧逻辑下会被搬空）`)
       } finally {
@@ -2595,7 +2512,7 @@ console.log('\n--- 未处理拒绝（fail-loud → 整个 DSH exit(1)）防护 -
 
   // ⑤ 源码卫生：`void …then(…)` 必须带 catch（我们自己的火忘式 promise）
   const { readFileSync: rf } = await import('node:fs')
-  const files = ['index.js', 'src/core.mjs', 'src/watchdog.ts', 'src/memory.mjs', 'src/accounts.mjs']
+  const files = ['index.js', 'src/core.mjs', 'src/watchdog.ts', 'src/accounts.mjs']
   const dangling = []
   for (const f of files) {
     const text = rf(new URL('./' + f, import.meta.url), 'utf8')
@@ -3846,13 +3763,6 @@ if (process.env.WHALE_CRAFT_NO_HOST_SIM === '1') {
     }
   }
   try { rmSync(dir, { recursive: true, force: true }) } catch {}
-}
-
-console.log('\n--- TypeScript 渐进迁移平台 ---')
-{
-  const { TS_PLATFORM } = await import('./src/ts-platform.ts')
-  console.log(`  ${TS_PLATFORM.nativeTypeStripping === true ? '✅' : '❌'} Node 原生加载 .ts（开发/调试不依赖运行前转译）`)
-  console.log(`  ${TS_PLATFORM.buildOutput === 'dist' ? '✅' : '❌'} 构建产物目录固定为 dist`)
 }
 
 console.log('\n--- 游戏会话 + 新版看门狗事件引擎 ---')

@@ -10,7 +10,7 @@
 export const name = 'my-extension'
 
 export async function apply(api) {
-  const { ctx, config, asTool, getSession, registry, memory, logLine, Watchdog } = api
+  const { ctx, asTool, getSession } = api
   // 注册你的工具
   ctx.tools.register(asTool({
     name: 'mc_my_tool',
@@ -35,9 +35,8 @@ export async function apply(api) {
 | `asTool(spec)` | **必须用它注册**——它负责返回值无损化和注入 `exec.signal` |
 | `getSession(exec)` | 按 `exec.agent.id` 路由到当前会话的 `McSession`（含 `bot` / `events` / `watchdog`） |
 | `registry` | `McRegistry`：`peek(id)` / `listSessions()` / `destroy(id)` |
-| `memory` | `MemoryStore`：记忆树增删改查（`list` / `read` / `write` / `append` / `put` / `delete` / `search`），根目录 `.whale-craft/` |
+| `workspaceOf(agent)` | 取得 agent 的工作区路径。扩展可用它定位工作区下的 `.whale-craft/`。 |
 | `logLine(...)` | 写 `whale_craft/logs/whale-craft.log`（插件加载期也能用） |
-| `Watchdog` | 看门狗类（要自己造一个时用） |
 
 ## 规矩
 

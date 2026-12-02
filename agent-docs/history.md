@@ -135,4 +135,4 @@
 - **🔭 观察项（上游 mineflayer #4189，见 §2 D7）——需要定期回看**：该 tick_end 兼容层是**给上游打补丁**，不是本插件的正式能力。
   - **上游修好即拆**：判据 = mineflayer 在自己的 tick 循环里发 `client_tick_end`（[PrismarineJS/mineflayer#4189](https://github.com/PrismarineJS/mineflayer/issues/4189) 关闭/合并）。届时删除 `src/core.mjs` 的 `wrapMovementTickEnd` 与其调用、`selfcheck.mjs` 的 3 条 tick_end 断言、`dev-docs/movement-tick-end.md`、`src-modules.md` 对应说明，并记一条 CHANGELOG。
   - **上游补数据即复验**：minecraft-data 收录 26.3（协议 777）后，确认 `mcData(777)` 非 null 再谈"支持原生 26.3"。
-  - **静默失效风险**：这层靠 `catch {}` 降级，`minecraft-data` 协议表结构一变就悄悄不发包、**不报错**——升级依赖后必须跑 `node selfcheck.mjs` 看那 3 条断言（见 dev-workflow.md §7.1）。
+  - **静默失效风险**：这层靠 `catch {}` 降级，`minecraft-data` 协议表结构一变就悄悄不发包、**不报错**——升级依赖后必须跑 `node selfcheck.mjs` 看那 3 条断言（见 dev-workflow.md §6.1）。

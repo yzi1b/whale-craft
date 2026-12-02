@@ -113,7 +113,7 @@
 ## 历史变更（防混淆）
 
 - **文件分享整体移除**（2026-11-08）：`mc_kit_express`、`.express/` 发布区、`/api/whale-craft/express/*` 路由、桌面独立端口服务与四套 express 配置全部删除。图片改走回复内嵌本地路径（宿主 `/api/file`），非图片交付走宿主 `present`（MC 模式重新放行）。**外部可访问链接不再提供**。
-- **`mc_kit_memory` 已删除**（2026-10-07）：长期记忆改由**宿主受限文件工具**（`read/write/edit/glob/grep/read_image`，MC 模式 guard 已限在 `.whale-craft/` 内）直接读写。**同日又去掉 README 索引的自动注入**（`memoryIndexText` 已删）：`README.md` 作为目录约定仍在，由 agent 按内置记忆片段自行阅读和维护，插件不再往上下文里注入它；`MemoryStore`（`src/memory.mjs`）保留为库。自检里有"mc_kit_memory 已移除 / 记忆索引不再自动注入"的断言——老名字不要再出现。已知缺口（等宿主补）：宿主暂无删文件工具、也无二进制 `put`。
+- **`mc_kit_memory` 已删除**（2026-10-07）：长期记忆改由**宿主受限文件工具**（`read/write/edit/glob/grep/read_image`，MC 模式 guard 已限在 `.whale-craft/` 内）直接读写。**同日又去掉 README 索引的自动注入**（`memoryIndexText` 已删）：`README.md` 作为目录约定仍在，由 agent 按内置记忆片段自行阅读和维护，插件不再往上下文里注入它。自检里有"mc_kit_memory 已移除 / 记忆索引不再自动注入"的断言——老名字不要再出现。删除、移动和复制文件可用 `mc_kit_fs`。
 - **`mc_kit_share`（及 `mc_map` 的 `share` 参数）已删除**（2026-09-16）：它只是在调宿主**另装**的 `dsh-file-host`，插件本身没有文件服务器。后来短暂用过 `present` + `mc_kit_express`，2026-11-08 起全部收束到宿主原生交付。自检里有"mc_kit_share / mc_kit_express 已移除 / 源码无文件服务器残留"的断言——老名字不要再出现。
 - ~~文件分享 2026-10-04 起是开关 / 2026-10-07 按宿主模式拆键~~：该功能已于 2026-11-08 整体移除；`PluginConfig.migrate()` 会删除所有 express 旧键。
 - **2026-10-08 网页抓取 `mc_kit_web_fetch`（新工具）**：宿主 `web_fetch` 在 MC 模式被我们关掉（preset 的 tool-web 只挂 search），这个补位。初版是「文本走宿主 `ctx.web` seam、图片走自己的下载器」；**当天用户定「全改成自己的可控逻辑，宿主的强关联就不要了」** ⇒ 文本与图片统一到 `src/webget.mjs`（唯一出网口；防 SSRF 规则照宿主但**更严**：tunnelling / 转换前缀按内嵌 IPv4 复核；不依赖 ipaddr.js）。收益：**一次请求**（按真实 Content-Type 判型，不用先试一次宿主）、不依赖宿主 `web` 服务、类型判定精确；代价：charset / 解压 / 分类 / 上限自己扛，且**没有代理支持**。HTML→markdown 仍用 `src/webfetch.mjs` 的轻量转换（**不引 turndown**：实测宿主对非 link 插件的 CJS 依赖树有解析 bug）。内置图片格式**不可配置**（用户：「只有内置的格式和未知的格式」）。参数另加 `reply` / `dist`（语义照 `mc_map`）。

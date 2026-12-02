@@ -10,7 +10,7 @@
  *   npm run dev:status           # 看调试环境状态
  *   npm run dev:stop             # 停掉记录在案的 web 调试实例
  *
- * 隔离边界（对齐 tools/isolate.mjs 的既有约定）：
+ * 隔离边界：
  *   · DSH_HOME=仓库内 .dev/home —— 账户库/配置/会话/预设/插件状态全在里面，随便造，删了重来。
  *   · 首次从 ~/.dsh 拷一份 `.credentials.yaml`（模型 key）与 whale_craft 的
  *     accounts.json / config.json 当底子；之后两边互不影响，**绝不写回生产**。
@@ -45,7 +45,7 @@ const PIDFILE = join(DEV_DIR, 'web-instance.json')
 const LINK_SPEC = 'link:' + PKG.split(sep).join('/')
 /** 生产 DSH_HOME（只读，用于首次取证）。 */
 const PROD_HOME = resolve(join(homedir(), '.dsh'))
-/** 严禁占用的已登记端口（与 tools/isolate.mjs 同一份约定）。 */
+/** 严禁占用的已登记端口。 */
 const FORBIDDEN = [14640, 14651, 14652, 10811, 10820, 10840, 10842, 10850, 23333, 24444, 25565, 25576]
 const START_PORT = Number(process.env.DEV_PORT ?? process.env.ISOLATE_PORT ?? 39901)
 const PORT_RANGE = Number(process.env.DEV_PORT_RANGE ?? process.env.ISOLATE_PORT_RANGE ?? 20)

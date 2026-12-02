@@ -124,7 +124,7 @@ npm run dev:types             # 持续类型检查；另开终端运行 npm run 
 共享的 JSON、坐标、会话和看门狗事件类型从 `src/types.ts` 引用。
 
 `selfcheck.mjs` 覆盖：工具面与参数、每会话实例隔离、超时/中断、放置判据（与 `minecraft-data` 真值表比对）、
-看门狗唤醒投递与 job 结算、未签名/系统位置聊天的识别、记忆树读写与路径穿越防护、**设置 HTTP 真路由与信任栅栏**、
+看门狗唤醒投递与 job 结算、未签名/系统位置聊天的识别、工作区初始化与文件路径穿越防护、**设置 HTTP 真路由与信任栅栏**、
 账户库与凭据隔离、配置校验、
 提示词片段去重与压缩补投、preset 自检与重建、**强制停止的四步顺序**、
 依赖面（含"`vec3` 与 `mineflayer` 必须是同一份"这类运行时断言），以及客户端 bundle 的静态检查。
@@ -312,8 +312,8 @@ provides strict checking and reproducible build artifacts. Legacy `.mjs` modules
 
 `selfcheck.mjs` covers: the tool surface and parameters, per-session instance isolation,
 timeouts/interruption, placement rules (checked against the real `minecraft-data` table), watchdog
-wake-up delivery and job settlement, recognition of unsigned / system-slot chat, memory-tree
-read/write and path-traversal protection, **the settings HTTP real route and trust fence**,
+wake-up delivery and job settlement, recognition of unsigned / system-slot chat, workspace
+initialization and file path-traversal protection, **the settings HTTP real route and trust fence**,
 the account store and credential isolation, config validation, prompt-injection de-duplication and
 version notes, preset self-check and rebuild, **the four-step stop sequence**, the dependency surface
 (including runtime assertions like "`vec3` and `mineflayer` must be the same copy"), and a static
