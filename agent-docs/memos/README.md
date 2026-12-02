@@ -6,5 +6,6 @@
 | --- | --- |
 | [移动包 tick_end 兼容层](movement-tick-end.md) | 检查 mineflayer 自带的 tick 结束包、minecraft-data 的协议数据，以及兼容层的移除条件 |
 | [DSH 宿主 CJS 解析兼容层](dsh-cjs-resolver.md) | 在目标宿主上验证 npm/registry 安装，再判断能否移除解析兜底 |
+| [HOL 扫描器检查与已知误判](hol-scanner.md) | 扫描前构建、DSH 数组声明及自检上下文的检测兼容性；升级扫描器时复查 |
 
 新增备忘时在本页登记。相关工作流、模块文档和事故档案可以链接到条目。完成跟进后更新备忘与索引，并核对引用。

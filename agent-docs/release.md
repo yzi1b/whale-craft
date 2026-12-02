@@ -52,6 +52,8 @@
 
 ## 4. 落地 / 修工作流文件（workflow scope 坑）
 
+独立的 `hol-plugin-scanner.yml` 在 push/PR/手动运行时先用 Node 24 构建发布入口，再执行 HOL 扫描（最低 75 分）。失败时也保留 Markdown 摘要与 artifact。所有工作流的 Actions 固定完整 SHA，由 `.github/dependabot.yml` 管理更新；检测兼容性与本地复现见 [HOL 扫描备忘](memos/hol-scanner.md)。
+
 `.github/workflows/*` 的推送可能需要 token 有 **`workflow`** scope，而经代理通道推可能**明明有 scope 也被拒**
 （是通道问题，不是 token 问题）。**实测 Contents API 可以**（PUT `contents/.github/workflows/release.yml` 成功）。
 所以 `release.yml` 的内容在 `scripts/release.workflow.yml` 留一份（**普通文件**，随代码分发）：
