@@ -77,7 +77,7 @@
     "@deepseek-ai/dsh-llm": "*",
     "@deepseek-ai/dsh-tools": "0.0.1-rc.1",
     "@deepseek-ai/schemastery": "^3.18.2",
-    "@types/node": "^24.10.1",
+    "@types/node": "^26.6.11",
     "typescript": "^5.9.3"
   },
   "dsh": {
