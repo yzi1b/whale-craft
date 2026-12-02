@@ -10,6 +10,7 @@
  *
  * 用法：node whale_craft/selfcheck.mjs
  */
+import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 
 // 自检不许污染生产状态：日志、记忆库、全局配置都改到自检专用位置
@@ -220,10 +221,6 @@ console.log('\n--- 工具面（share 移除 / present 接入）---')
   console.log(`  ${/migrateWorkspaceConfig\(root, \{ seed: pluginConfig\.legacyPromptSwitches\(\) \}\)/.test(idx) ? '✅' : '❌'} 🔴 建档/迁移（旧 .rules-version 并入 config.json）**先于**版本同步（否则旧值这轮看不到）`)
   console.log(`  ${/行事准则已替换为新版本默认内容/.test(idx) ? '✅' : '❌'} 真替换时会写一行日志（便于排查"我的准则怎么变了"）`)
   console.log(`  ${!/read_image \{file_path/.test(codeOnly) ? '✅' : '❌'} 🔴 旧的"用 read_image 发图"提示已清干净（注释里的历史说明不算）`)
-  const vp = readFileSync(new URL('./src/version-prompt.mjs', import.meta.url), 'utf8')
-  console.log(`  ${/mc_move/.test(vp) && /本版本对于生存、冒险能力的支持极弱/.test(vp) ? '✅' : '❌'} 版本提示写本版本的时效性事实（工具成熟度 + 能力短板）`)
-  const cli = readFileSync(new URL('./client.js', import.meta.url), 'utf8')
-  console.log(`  ${/data-wc-verprompt/.test(cli) && /本版本内置提示/.test(cli) ? '✅' : '❌'} 「提示词」页只读展示版本内置提示（用户有权知道它说了什么）`)
 }
 
 /** 造一个假的 exec（带会话身份），工具靠它路由到各自的实例 */
@@ -648,6 +645,7 @@ console.log('\n--- 状态条停止：只关闭游戏会话并投递结束提示 
   await callApi('PATCH', '/api/mc/config', { allowAllCommands: false })
   const md0 = await callApi('GET', '/api/mc/agents-md')
   console.log(`  ${md0.ok && /行事准则/.test(String(md0.text)) ? '✅' : '❌'} 提示词接口能读准则（source=${md0.source}）`)
+  assert.doesNotMatch(JSON.stringify(md0), /versionPrompt|prompt-segments|<prompt-segment/)
   console.log(`  ${md0.followVersion === true && typeof md0.pluginVersion === 'string' ? '✅' : '❌'} 提示词接口带「随版本更新」开关与插件版本（follow=${md0.followVersion} v${md0.pluginVersion}）`)
   const cfgFollow = await callApi('PATCH', '/api/mc/config', { rulesFollowVersion: false })
   const md3 = await callApi('GET', '/api/mc/agents-md')
@@ -1392,7 +1390,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     // 🔴 2026-09-16 抽取成标准插件：记忆/提示词必须**按会话工作区**解析（插件装哪都行）
     console.log(`  ${/const workspaceOf = \(agent\) =>/.test(idx) && /agent\?\.session\?\.header\?\.cwd/.test(idx) ? '✅' : '❌'} 工作区取自 exec.agent.session.header.cwd（不再用"插件自己在哪"）`)
     console.log(`  ${/join\(cwd, '\.whale-craft'\)/.test(idx) ? '✅' : '❌'} 记忆根 = <会话工作区>/.whale-craft`)
-    console.log(`  ${/const noticeLedger = new WeakMap\(\)/.test(idx) && /const pushNotice = \(inbox, message\)/.test(idx) ? '✅' : '❌'} 提示词按会话工作区投递到 agent.inbox（每个会话一份，插件不再碰 systemPrompt）`)
+    console.log(`  ${/const noticeLedger = new WeakMap\(\)/.test(idx) && /const segmentNotice = createPromptSegmentInjector/.test(idx) ? '✅' : '❌'} 工作区文件与内置片段通过会话提示行投递`)
   // 🔴🔴 2026-09-18：npm 装的 0.1.3 在**别的机器**上提示词一条都没注入 —— 根因是
   //    `@deepseek-ai/dsh-llm` 没进依赖声明，本机靠 junction 侥幸解析到，别人解析不到 ⇒
   //    消息构造不出来。现在统一走 `src/user-message.mjs`（宿主实现优先 + 自带等价实现兜底）。
@@ -1438,7 +1436,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     console.log(`  ${bad.length === 0 ? '✅' : '❌'} 🔴🔴 每个 waterfall 监听器都接 next 且调用它（不交棒＝否决整条链 ⇒ 宿主 decision.kind 崩）${bad.length ? '：违规 ' + bad.map((b) => b.name).join(', ') : `（${wf.map((r) => r.name).join(', ') || '无'}）`}`)
     console.log(`  ${!/typeof next !== 'function'/.test(idx) && /const inner = next\(\)/.test(idx) ? '✅' : '❌'} pre-step 固定按 DSH 0.2.2 waterfall 契约交棒，不再兼容普通事件`)
     console.log(`  ${/return inner\.then\(\(decision\) => enterWithNotices/.test(idx) && /const inner = next\(\)/.test(idx) ? '✅' : '❌'} 🔴 交棒拿回 decision 后**当场改写本步消息**（enterWithNotices）—— 提示行与用户那句同批送出，不再晚一步`)
-    console.log(`  ${/decision\.kind !== 'enter'/.test(idx) && /messages: \[\.\.\.noticeMessagesFor\(r\.todo\), \.\.\.msgs\]/.test(idx) ? '✅' : '❌'} 只对 enter 生效，且提示行排在本步消息**最前面**`)
+    console.log(`  ${/decision\?\.kind !== 'enter'/.test(idx) && /messages: \[\.\.\.notices, \.\.\.messages\]/.test(idx) ? '✅' : '❌'} 只对 enter 生效，且提示行排在本步消息**最前面**`)
     console.log(`  ${/todo: \[\]/.test(idx) ? '✅' : '❌'} 🔴 对账的每个提前返回都带 todo 字段（漏一个就是被 catch 吞掉的静默 TypeError）`)
     console.log(`  ${/since = Array\.isArray\(ev\) \? ev\.length : 0/.test(idx) && /events\.slice\(from\)/.test(idx) ? '✅' : '❌'} 🔴 切出模式时给日志划一条线（切出再切回能重投，不被旧记录误判）`)
     console.log(`  ${!/if \(removed > 0\) \{\s*const l = ledgerOf/.test(idx) ? '✅' : '❌'} 🔴 切出模式时**无条件**清台账（提示行已在本步送出、队列常为空，按"队列非空"判断会漏清 ⇒ 再也不投）`)
@@ -1657,8 +1655,6 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
   const claimedInbox = (agent) => {
     const claimed = [...agent.inbox.nextStep]
     agent.inbox.nextStep.length = 0
-    // 真宿主：claim 之后每条都会变成 `user/message` 事件落进会话日志（这里照抄那个形状）
-    for (const m of claimed) (agent.session.events ??= []).push({ type: 'user/message', seq: (agent.session.events?.length ?? 0), data: m })
     return claimed
   }
   /**
@@ -1671,8 +1667,9 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
    *   ④ 宿主给的 `next()` 返回 **Promise**，这里照抄。
    * @returns {Promise<{messages: object[], decision: object}>} 本步真正的消息 + 改写后的 decision
    */
-  const firePreStep = async (agent, turn = 1, step = 1) => {
+  const firePreStep = async (agent, turn = 1, step = 1, manual = step === 1) => {
     const claimed = claimedInbox(agent)
+    if (manual) claimed.push({ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '开始' }] })
     const payload = { agent, messages: claimed, turn, step, signal: new AbortController().signal }
     const inner = { kind: 'enter', messages: claimed }
     let handedOff = false
@@ -1720,7 +1717,11 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
   const mkSession2 = (cwd) => ({
     header: { cwd },
     events: [],
+    surface: { replaceGeneration: 0 },
+    visibleFrom: 0,
     snapshotEvents() { return this.events },
+    deriveMessages() { return this.events.slice(this.visibleFrom).filter((event) => event.type === 'user/message').map((event) => event.data) },
+    append(type, data) { this.events.push({ type, seq: this.events.length, data }) },
   })
   const mcAgent = { id: 'sess-MC2', session: mkSession('whale-mc-'), ctx: makeAgentCtx('minecraft'), inbox: mkInbox(), steer: () => { throw new Error('不该走 steer！') } }
   const plainAgent = { id: 'sess-P2', session: mkSession('whale-pl-'), ctx: makeAgentCtx('standard'), inbox: mkInbox() }
@@ -1743,40 +1744,71 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     const msgs = step1.filter((m) => String(m?.source?.kind ?? '') === 'plugin:whale_craft')
     const queuedAfterStep1 = mcAgent.inbox.nextStep.filter((m) => String(m?.source?.kind ?? '') === 'plugin:whale_craft').length
     const first = msgs[0]
-    const second = msgs[1]
-    console.log(`  ${msgs.length === 2 ? '✅' : '❌'} 🔴 首次请求组装前投递 2 条（${msgs.length} 条：行事准则 + 版本提示）`)
-    console.log(`  ${msgs.length === 2 && first === step1[0] ? '✅' : '❌'} 提示行排在本 step 消息的**最前面**（模型先看到规矩，再看用户那句）`)
-    console.log(`  ${msgs.length === 2 && queuedAfterStep1 === 0 ? '✅' : '❌'} 🔴 提示行是**本步改写**送出去的（没有走"塞队列、下一步才领"那条晚一步的老路；队列残留 ${queuedAfterStep1} 条）`)
-    console.log(`  ${first?.source?.kind === 'plugin:whale_craft' && first?.source?.plugin === undefined && first?.source?.form === 'notice' ? '✅' : '❌'} 🔴 来源是 plugin:whale_craft/notice（**不是**用户发言；v4 规范形态不带旧 plugin 字段）：${JSON.stringify(first?.source ?? null)}`)
+    console.log(`  ${msgs.length === 1 && first === step1[0] ? '✅' : '❌'} 首次请求在用户消息前投递一条片段提示行`)
+    console.log(`  ${queuedAfterStep1 === 0 ? '✅' : '❌'} 片段提示行随本步消息投递，队列没有残留`)
+    const { readSegmentBatch } = await import('./src/prompt-segments.ts')
+    const batch = readSegmentBatch(first?.source)
     const body = (first?.content ?? []).map((c) => c.text ?? '').join('')
-    console.log(`  ${/Whale Craft 行事准则/.test(body) && /Master/.test(body) ? '✅' : '❌'} 第 1 条 = 行事准则（${body.length} 字），首行写明文件：${JSON.stringify(body.split('\n')[0])}`)
-    console.log(`  ${/^Instructions from: \.whale-craft\/RULES\.md$/.test(body.split('\n')[0] ?? '') ? '✅' : '❌'} 正文首行是 "Instructions from: .whale-craft/RULES.md"（与 DSH 原生同形状）`)
-    // 第 2 条 = **版本硬提示词**（硬编码、随版本发布、无开关、排在行事准则之后）
-    const bodyV = (second?.content ?? []).map((c) => c.text ?? '').join('')
-    console.log(`  ${second?.source?.form === 'notice' && /^Instructions from: whale_craft@/.test(bodyV.split('\n')[0] ?? '') ? '✅' : '❌'} 第 2 条 = 版本提示（来源行 ${JSON.stringify((bodyV.split('\n')[0] ?? '').slice(0, 46))}…）`)
-    console.log(`  ${/mc_move/.test(bodyV) && /mc_command/.test(bodyV) && /\/setblock/.test(bodyV) ? '✅' : '❌'} 版本提示正文点了工具名与指令名（mc_move / mc_command / /setblock）`)
-    console.log(`  ${/可以先试一次/.test(bodyV) && /被白名单或权限拒绝/.test(bodyV) ? '✅' : '❌'} 第 1 条保留"先试一次、被拒再退"（不然模型有权限也不敢用指令）`)
-    console.log(`  ${/生存、冒险/.test(bodyV) && /明确告知用户/.test(bodyV) ? '✅' : '❌'} 第 2 条讲清本版本能力短板（生存/冒险极弱，先告知用户再尽力）`)
-    console.log(`  ${!/mc_kit_express|\.whale-craft\/\.express\//.test(bodyV) ? '✅' : '❌'} 🔴 文件分享流程不在版本提示里（图片走回复内嵌、非图片走 present）`)
-    console.log(`  ${/^1\./m.test(bodyV) && /^2\./m.test(bodyV) && !/^3\./m.test(bodyV) ? '✅' : '❌'} 正文就是两条（用户："别的属实多余了"）`)
-    // 选项 A（用户 2026-09-16 定）：**正文里不写版本号** —— 版本由来源行与折叠标题携带
-    console.log(`  ${!/v\d+\.\d+\.\d+/.test(bodyV.replace(/^Instructions from: [^\n]*\n+/, '')) ? '✅' : '❌'} 🔴 正文里没有版本号（版本只在来源行与折叠标题里；哈希只标记正文本身）`)
-    console.log(`  ${/^Instructions from: whale_craft@\d+\.\d+\.\d+/.test(bodyV) ? '✅' : '❌'} 版本由来源行携带：${JSON.stringify((bodyV.split('\n')[0] ?? '').slice(0, 44))}`)
-    const vTitle = String(second?.source?.summary ?? '')
-    console.log(`  ${/v\d+\.\d+\.\d+/.test(vTitle) && /（[0-9a-f]{8}）$/.test(vTitle) ? '✅' : '❌'} 折叠标题带版本号 + 短哈希：${vTitle}`)
+    assert.ok(batch?.segments.some(({ name }) => name === 'whale-craft:share-image'))
+    assert.ok(batch.segments.some(({ name }) => name === 'whale-craft:watchdog'))
+    assert.ok(!body.includes('mc_ptc') && !body.includes('```yaml') && !body.includes(batch.env))
+    const { createHash } = await import('node:crypto')
+    const rendered = [...body.matchAll(/<prompt-segment name="([^"]+)">\n([\s\S]*?)\n<\/prompt-segment>/g)]
+    assert.deepEqual(rendered.map(([, name, content]) => ({
+      name, hash: createHash('sha256').update(content, 'utf8').digest('hex'),
+    })), batch.segments)
+    console.log('  ✅ 英文片段按顺序合批，正文 SHA-256 与 source 元数据逐项对应')
+    const { createPromptSegmentInjector, promptEnvironmentHash } = await import('./src/prompt-segments.ts')
+    const { writeFileSync, mkdirSync } = await import('node:fs')
+    const { pathToFileURL } = await import('node:url')
+    const root = mkdtempSync(join(tmpdir(), 'whale-segments-'))
+    const anchor = join(root, 'package.json')
+    const snapshots = ['0.2.2', '0.2.3'].map((version) => {
+      writeFileSync(anchor, JSON.stringify({ name: '@deepseek-ai/dsh', version }))
+      return promptEnvironmentHash(anchor, '0.2.0')
+    })
+    assert.notEqual(...snapshots)
+    const [env, updatedEnv] = snapshots
+    const docPath = join(root, 'segments')
+    mkdirSync(docPath)
+    const original = 'Original instructions'
+    const hash = createHash('sha256').update(original).digest('hex')
+    writeFileSync(join(docPath, '_index.md'), [
+      '## 原文\n```yaml\nname: whale-craft:original\n```\n' + original,
+      '## 补丁\n```yaml\nprevious: whale-craft:' + hash + '\n```\nRevised <prompt-segment name="example:tag">text</prompt-segment>.',
+    ].join('\n\n'))
+    const { loadPromptSegments } = await import('./src/prompt-segments.ts')
+    const [base, patch] = loadPromptSegments(pathToFileURL(docPath + '/'))
+    assert.equal(base.hash, hash)
+    assert.equal(patch.name, 'whale-craft:')
+    assert.match(patch.body, /&lt;prompt-segment .*&gt;text&lt;\/prompt-segment&gt;/)
+    const session = mkSession2(root)
+    const firstInjection = createPromptSegmentInjector(env, [base, patch])
+    assert.equal(firstInjection(session, false), undefined)
+    const baseNotice = firstInjection(session, true)
+    assert.deepEqual(baseNotice.source.segments, [{ name: base.name, hash }])
+    session.append('user/message', baseNotice)
+    assert.equal(firstInjection(session, true), undefined)
+    const updated = createPromptSegmentInjector(updatedEnv, [base, patch])
+    const patchNotice = updated(session, true)
+    assert.deepEqual(patchNotice.source.segments, [{ name: patch.name, hash: patch.hash }])
+    session.append('user/message', patchNotice)
+    assert.equal(updated(session, true), undefined)
+    session.visibleFrom = session.events.length
+    session.append('user/message', { source: { kind: 'compact-checkpoint' } })
+    session.surface.replaceGeneration++
+    assert.deepEqual(updated(session, false).source.segments, baseNotice.source.segments)
+    console.log('  ✅ 版本快照变更只补符合前驱要求的片段，压缩后仅恢复独立片段')
     console.log(`  ${plainAgent.inbox.nextStep.length === 0 ? '✅' : '❌'} 普通会话**不投递**（只有 MC 模式才投）`)
     const plainStep = await preStepMessages(plainAgent)
     console.log(`  ${plainStep.filter((m) => m?.source?.kind === 'plugin:whale_craft').length === 0 ? '✅' : '❌'} 🔴 普通会话**走到请求组装前**也一条都不投（现场判 preset，不靠"当时是 MC 就永久算数"）`)
     const inboxBefore = mcAgent.inbox.nextStep.length
     fire('agent/session-start', mcAgent)
     console.log(`  ${mcAgent.inbox.nextStep.length === inboxBefore ? '✅' : '❌'} agent/session-start 不再重复入队（投递已不在这个时机）`)
-    // 🔴 2026-10-06：删掉「MC+ 模式说明」——模式差异改由 persona 承载（声明式 preset），
-    //    不再靠一条自造 notice。MC+ 会话与 MC 会话一样只投 2 条（行事准则 + 版本提示）。
     const plusStep = await preStepMessages(plusAgent)
     const plusMsgs = plusStep.filter((m) => m?.source?.kind === 'plugin:whale_craft')
-    console.log(`  ${plusMsgs.length === 2 ? '✅' : '❌'} 🔴 MC+ 会话也只投 2 条（不再有「MC+ 模式说明」；实际 ${plusMsgs.length} 条）`)
-    console.log(`  ${!plusMsgs.some((m) => /（MC\+ 模式说明）/.test(String(m?.source?.summary ?? ''))) ? '✅' : '❌'} 投递里不再出现「MC+ 模式说明」`)
-    console.log(`  ${msgs.length === 2 ? '✅' : '❌'} MC 会话仍是 2 条`)
+    assert.equal(plusMsgs.length, 1)
+    assert.deepEqual(readSegmentBatch(plusMsgs[0].source), batch)
   }
   {
     const closeAgent = { id: 'sess-CLOSE-NOTICE', session: mkSession('whale-close-'), ctx: makeAgentCtx('minecraft'), inbox: mkInbox() }
@@ -1787,8 +1819,9 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
       source: { kind: 'plugin:whale_craft', form: 'notice', summary: 'Minecraft 游戏会话已结束' },
     })
     fire('agent/created', closeAgent)
-    const closeStep = await preStepMessages(closeAgent)
+    const { messages: closeStep } = await firePreStep(closeAgent, 1, 1, false)
     console.log(`  ${closeStep.some((message) => message?.id === 'close-notice') ? '✅' : '❌'} 🔴 规则提示词对账不会吞掉延后的游戏会话结束提示词`)
+    assert.ok(!closeStep.some((message) => message.source?.type === 'prompt-segment'))
   }
   // 🔴🔴 用户 2026-09-16 真机投诉："这个 agent 怎么还能用 pwsh！不是只暴露我们指定的工具吗！"
   //    旧实现：allowOtherTools 默认为空 ⇒ 只 deny 了我们的管理工具，宿主那堆工具（pwsh/subagent/…）
@@ -1887,8 +1920,9 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
   const lateStep = await preStepMessages(lateAgent)
   const lateMsgs = lateStep.filter((m) => m?.source?.kind === 'plugin:whale_craft')
   const lateBody = (lateMsgs[0]?.content ?? []).map((c) => c.text ?? '').join('')
-  console.log(`  ${/Whale Craft 行事准则/.test(lateBody) ? '✅' : '❌'} 🔴 模式晚选上后，**首次请求组装前**照样投得到（${lateMsgs.length} 条 / ${lateBody.length} 字）—— 就是那个 bug`)
-  console.log(`  ${lateMsgs.length === 2 ? '✅' : '❌'} 补投递没有重复（行事准则 + 版本提示，各一条）`)
+  assert.equal(lateMsgs.length, 1)
+  assert.ok(lateBody.includes('<prompt-segment'))
+  console.log('  ✅ 模式晚选上后，首次手动请求仍收到内置片段')
   // ⚠️ 2026-10-04：晚选之前它是"非 MC"档（先 deny 摘 mc/mckit），选上后换白名单 ——
   //    同一个 ctx 会有**两条** restrict 记录，这里挑带 allow 的那条。
   const lateCalls = restrictCalls.filter((c) => c.preset === undefined)
@@ -1922,7 +1956,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     console.log(`  ${restrictCalls.length === callsBefore + 1 ? '✅' : '❌'} 再切回 MC模式 重新套上白名单（撤销 ≠ 以后不再管）：allow ${reapplied?.f?.allow?.length ?? 0} 个`)
     console.log(`  ${Array.isArray(reapplied?.f?.allow) && !reapplied.f.allow.includes('pwsh') ? '✅' : '❌'} 重新套上的仍然是白名单（没有 pwsh）`)
     const backToMc = (await preStepMessages(lateAgent, 4, 1)).filter((m) => m?.source?.kind === 'plugin:whale_craft')
-    console.log(`  ${backToMc.length === 2 ? '✅' : '❌'} 再切回 MC模式 后**请求前重新投递**提示词（实际 ${backToMc.length} 条；队列里那批已被切出时清掉，所以必须重投）`)
+    assert.equal(backToMc.length, 0, '切回 MC 模式时，可见上下文已有内置片段')
     await preStepMessages(lateAgent, 5, 1)                                    // 宿主领走
     const backToMcAgain = (await preStepMessages(lateAgent, 6, 1)).filter((m) => m?.source?.kind === 'plugin:whale_craft')
     console.log(`  ${backToMcAgain.length === 0 ? '✅' : '❌'} 重投之后又是幂等的（第 6 轮 ${backToMcAgain.length} 条，没刷屏）`)
@@ -1936,8 +1970,8 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     fakeCtx.agents = { get: (id) => (id === 'sess-DELIVERED' ? deliverAgent : id === 'sess-LATE' ? lateAgent : undefined) }
     fire('agent/created', deliverAgent)
     const firstRound = (await preStepMessages(deliverAgent, 1, 1)).filter((m) => m?.source?.kind === 'plugin:whale_craft')
-    console.log(`  ${firstRound.length === 2 ? '✅' : '❌'} （前置）首次请求投了 2 条（实际 ${firstRound.length}）`)
-    // 宿主把队列领走 → 这 2 条进了**会话日志**（之后台账丢掉也不该重投）
+    assert.equal(firstRound.length, 1)
+    // 本步消息已进会话日志，之后进程重启时仍可对账。
     await preStepMessages(deliverAgent, 2, 1)
     // 模拟"宿主重启 / 插件重载"：台账随进程消失，只剩会话日志
     const reborn = {
@@ -1950,6 +1984,27 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     fire('agent/created', reborn)
     const afterRestart = (await preStepMessages(reborn, 1, 1)).filter((m) => m?.source?.kind === 'plugin:whale_craft')
     console.log(`  ${afterRestart.length === 0 ? '✅' : '❌'} 🔴 进程重启后**不重复投递**（回读会话日志认出已投过；实际 ${afterRestart.length} 条）`)
+    const checkpoint = () => {
+      const session = deliverAgent.session
+      session.visibleFrom = session.events.length
+      session.append('user/message', { source: { kind: 'compact-checkpoint' } })
+      session.surface.replaceGeneration++
+    }
+    checkpoint()
+    const compacted = (await preStepMessages(deliverAgent, 2, 2)).filter((message) => message.source?.type === 'prompt-segment')
+    assert.equal(compacted.length, 1)
+    assert.deepEqual(compacted[0].source.segments, firstRound[0].source.segments)
+    assert.ok(!(await preStepMessages(deliverAgent, 2, 3)).some((message) => message.source?.type === 'prompt-segment'))
+    checkpoint()
+    deliverAgent.session.id = deliverAgent.id
+    fakeCtx.agents = { get: (id) => (id === deliverAgent.id ? deliverAgent : undefined) }
+    for (const { fn } of eventHandlers.filter(({ ev }) => ev === 'session/event')) {
+      fn(deliverAgent.session, { type: 'compaction/end' })
+    }
+    assert.equal(deliverAgent.session.deriveMessages().at(-1).source.kind, 'compact-checkpoint')
+    await Promise.resolve()
+    assert.deepEqual(deliverAgent.session.deriveMessages().at(-1).source.segments, firstRound[0].source.segments)
+    console.log('  ✅ 上下文压缩在工具后续步和模型重试时补投片段')
     // 静态防回归：撤销路径的三块拼图必须在源码里（谁删了这里就红）
     const srcIdx = (await import('node:fs')).readFileSync(new URL('./index.js', import.meta.url), 'utf8')
     console.log(`  ${/const mcRestrictRelease = new WeakMap\(\)/.test(srcIdx) && /const liftMcModePolicy = \(agent\)/.test(srcIdx) ? '✅' : '❌'} 源码里有撤销路径（mcRestrictRelease + liftMcModePolicy）`)
@@ -2022,8 +2077,11 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     writeFileSync(wsAgents, 'Master 手工改过的内容\n', 'utf8')
     fire('agent/session-start', seedAgent)
     console.log(`  ${/Master 手工改过的内容/.test(readFileSync(wsAgents, 'utf8')) ? '✅' : '❌'} 已存在的 RULES.md 不会被初始化覆盖`)
-    // 🔴 用户 2026-09-16："如果启动对话时设置要求注入，但是找不到文件，那就注入默认，同时重建文件。"
-    //    现在这条发生在**投递时**（inbox 提示）：删掉文件、再起一个新会话 → 文件被重建 + 投递默认全文
+    const customNotices = (await preStepMessages(seedAgent)).filter((m) => m.source?.kind === 'plugin:whale_craft')
+    assert.equal(customNotices.length, 2)
+    assert.match(customNotices[0].content[0].text, /Master 手工改过的内容/)
+    assert.equal(customNotices[1].source.type, 'prompt-segment')
+    // 缺失的 RULES.md 恢复默认文件，模型收到内置片段。
     const { unlinkSync } = await import('node:fs')
     unlinkSync(wsAgents)
     const seedAgent2 = { id: 'sess-SEED2', session: mkSession2(ws), ctx: makeAgentCtx('minecraft'), inbox: mkInbox() }
@@ -2031,7 +2089,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     const rebuiltBody = ((await preStepMessages(seedAgent2)).filter((m) => m?.source?.kind === 'plugin:whale_craft')[0]?.content ?? [])
       .map((c) => c.text ?? '').join('')
     console.log(`  ${existsSync(wsAgents) ? '✅' : '❌'} 投递时发现文件不在 → **重建**了文件`)
-    console.log(`  ${/Whale Craft 行事准则/.test(rebuiltBody) ? '✅' : '❌'} 同时投递默认全文（${rebuiltBody.length} 字）—— 不允许"要求注入却什么都没有"`)
+    assert.match(rebuiltBody, /<prompt-segment/)
 
     // 🔴 2026-10-03 迁移走完整 ensure 流程：旧 `.rules-version` 并入 config.json 后删除；
     //    版本=当前（from==to）时不动 RULES.md（版本不同要替换的语义由上面的单元用例覆盖）
@@ -2176,6 +2234,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
   // 无工作区模式（从插件菜单打开设置）：提示词只读回默认
   const nowsMd = await callMc2('GET', '/api/mc/agents-md')
   console.log(`  ${nowsMd.json?.ok === true && nowsMd.json?.readOnly === true && nowsMd.json?.hasWorkspace === false && typeof nowsMd.json?.text === 'string' && nowsMd.json.text.length > 0 && nowsMd.json?.rulesVersion === null ? '✅' : '❌'} 无工作区 → 提示词**只读**返回内置默认（readOnly / rulesVersion=null）`)
+  assert.doesNotMatch(JSON.stringify(nowsMd.json), /versionPrompt|prompt-segments|<prompt-segment/)
 }
 
 // ── MC账户体系（元数据 / 凭据分离；LLM 只能看基本信息）──
@@ -3587,7 +3646,7 @@ console.log('\n--- 客户端 bundle（client.js 静态检查）---')
     ['RULES.md/AGENTS.md 缺失标记来自服务端（rulesExists / wsExists）', /rulesExists/.test(code) && /m\.workspaceExists === true/.test(code)],
     ['弹窗关闭按钮 = 叉图标（data-wc-xbtn + IconCloseOutlineRegular；与标题同色、hover 红、无边框）', /data-wc-xbtn/.test(code) && /IconCloseOutlineRegular/.test(code) && !/'data-wc-tiny': '', title: '关闭/.test(code)],
     ['Switch 不拿节点 label 当 title（防 [object Object]）', /typeof props\.label === 'string' \? props\.label : undefined/.test(code)],
-    ['版本内置提示来自顶层 versionPrompt（无工作区也显示）', /versionPrompt, hasWorkspace,/.test(code) && /setVersionPrompt\(m\.versionPrompt/.test(code) && /本版本内置提示/.test(code)],
+    ['提示词页只管理工作区规则文件', !/versionPrompt|data-wc-verprompt|prompt-segments/.test(code)],
     // 🔴 「已保存」气泡：3s 自动消失、切标签页消失、关闭时清掉，且定时器清场（别在关窗后到点报错）
     ['已保存提示 3s 自动消失 + 定时器清场', /setTimeout\(\(\) => setSaved\(''\), 3000\)/.test(code) && /clearTimeout\(t\)/.test(code) && /setSaved\(''\); setTab\(t\.id\)/.test(code)],
     // ── 「连接到MC」（2026-10-04）──
@@ -3852,6 +3911,7 @@ console.log('\n--- 依赖面 + 打包完整性（mineflayer 是**依赖**不是"
     ['发布入口指向已编译 JS（node_modules 内不直接加载 .ts）', pkg.main === 'dist/index.js' && pkg.exports?.['.'] === './dist/index.js'],
     ['files 覆盖运行入口（dist / index.js / client.js / cordis.patch.yml）', ['dist', 'index.js', 'client.js', 'cordis.patch.yml'].every(covered)],
     ['files 覆盖 selfcheck.mjs（README 让人跑它，就必须在包里）', covered('selfcheck.mjs')],
+    ['files 覆盖内置提示词片段索引与正文', covered('dev-docs/prompt-translated/segments/_index.md') && covered('dev-docs/prompt-translated/segments/watchdog.md')],
     [`files 覆盖 src/ 下每个 .mjs（现 ${srcFiles.length} 个；新增文件忘了加会当场红）`, srcFiles.every(covered)],
     ['files 覆盖 tools/check-core.mjs 与 extensions/', covered('tools/check-core.mjs') && covered('extensions')],
     ['files 里没有运行期产物（node_modules / logs / config / accounts）', !files.some((f) => /node_modules|^logs|config\.json|accounts\.json/.test(String(f)))],

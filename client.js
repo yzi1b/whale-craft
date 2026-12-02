@@ -323,10 +323,6 @@ window.__ModuleLoader__.load({
 [data-wc-injectstatus]{font-size:12px;line-height:18px;color:var(--dsh-text-2,#9aa0a6);margin:0 0 8px;}
 [data-wc-injectstatus] [data-wc-note]{font-size:11px;line-height:16px;color:var(--dsh-text-3,#7a8085);margin-top:2px;}
 [data-wc-hint] strong{font-weight:600;color:var(--dsw-alias-label-primary,#e6e6e6);}
-[data-wc-verprompt]{margin:0 0 10px;font-size:12px;color:var(--dsh-text-2,#9aa0a6);}
-[data-wc-verprompt] summary{cursor:pointer;}
-[data-wc-verprompt] pre{margin:6px 0 0;padding:8px 10px;border-radius:6px;white-space:pre-wrap;
-  background:var(--dsw-alias-bg-overlay);color:var(--dsh-text-1,#e6e6e6);font:inherit;font-size:11px;line-height:16px;}
 [data-wc-acctsub]{font-size:11px;line-height:16px;min-width:0;overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;color:var(--dsw-alias-label-tertiary);}
 [data-wc-acctacts]{flex:none;display:flex;align-items:center;gap:2px;}
@@ -1566,7 +1562,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
       const {
         mdText, wsExists, rulesExists, injectStatus,
         injectWc, injectWs, busyKey, onMdText, onSave, onReset, onInjectWc, onInjectWs,
-        followVersion, rulesVersion, pluginVersion, versionPrompt, onFollowVersion, hasWorkspace,
+        followVersion, rulesVersion, pluginVersion, onFollowVersion, hasWorkspace,
       } = props
       const busy = busyKey !== null
       const [confirmReset, setConfirmReset] = React.useState(false)
@@ -1585,7 +1581,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
           //    原因可能有一堆 —— 不是 MC 模式 / 开关关了 / 文件不在 —— 与其让人猜，不如显示判据）
           injectStatus
             ? React.createElement('div', { 'data-wc-injectstatus': '' },
-              `本会话注入：${injectStatus.mcPlus ? 'MC+模式' : 'MC模式'} ${mark(injectStatus.mcMode)} ｜ 本提示词 RULES.md ${mark(seg['agents-md'])} ｜ 工作区 AGENTS.md ${mark(seg['workspace-agents-md'])}`,
+              `本会话规则文件：${injectStatus.mcPlus ? 'MC+模式' : 'MC模式'} ${mark(injectStatus.mcMode)} ｜ 自定义 RULES.md ${mark(seg['agents-md'])} ｜ 工作区 AGENTS.md ${mark(seg['workspace-agents-md'])}`,
               injectStatus.notes?.length
                 ? React.createElement('div', { 'data-wc-note': '' }, injectStatus.notes.join(' ｜ '))
                 : null,
@@ -1628,14 +1624,6 @@ select[data-wc-in]{appearance:none;padding-right:22px;
         ),
         React.createElement('div', { 'data-wc-sec': '' },
           React.createElement('div', { 'data-wc-h': '' }, '注入'),
-          // 版本硬提示词：随插件版本发布、不可编辑，但用户有权知道它说了什么。
-          // 🔴 **无工作区时照样显示**（它跟工作区无关），与前两个开关不同。
-          versionPrompt
-            ? React.createElement('details', { 'data-wc-verprompt': '' },
-              React.createElement('summary', {},
-                `本版本内置提示（随插件版本更新，不可编辑）：whale_craft v${versionPrompt.version}`),
-              React.createElement('pre', {}, String(versionPrompt.text ?? '')))
-            : null,
           // 三个开关只在**有工作区**时出现（它们的值按工作区存）
           hasWorkspace
             ? [
@@ -2077,7 +2065,6 @@ select[data-wc-in]{appearance:none;padding-right:22px;
       const [rulesVersion, setRulesVersion] = React.useState(null)
       const [pluginVersion, setPluginVersion] = React.useState('')
       // 版本内置提示词（随版本发布、只读）——**无工作区时也要显示**，来自 agents-md 顶层字段
-      const [versionPrompt, setVersionPrompt] = React.useState(null)
       const [exposeDebugTools, setExposeDebugTools] = React.useState(false)
       // 「联网搜索」开关（默认**开**）：控制 MC 模式下 web_search 是否暴露（MC+ 不受影响）
       const [allowWebSearch, setAllowWebSearch] = React.useState(true)
@@ -2157,7 +2144,6 @@ select[data-wc-in]{appearance:none;padding-right:22px;
             setWsPath(String(m.workspacePath ?? ''))
             setWsExists(m.workspaceExists === true)
             setRulesExists(m.rulesExists !== false)
-            setVersionPrompt(m.versionPrompt ?? null)
             setInjectStatus(m.injection ?? null)
             setFollowVersion(m.followVersion !== false)
             setRulesVersion(m.rulesVersion ?? null)
@@ -2381,7 +2367,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
           ? React.createElement(PromptPane, {
             key: 'prompt:' + mdSource + ':' + wsExists + ':' + (hasWorkspace ? 'ws' : 'nows'),
             mdText, mdSource, mdPath, wsPath, wsExists, rulesExists, injectStatus, injectWc, injectWs, busyKey,
-            followVersion, rulesVersion, pluginVersion, versionPrompt, hasWorkspace,
+            followVersion, rulesVersion, pluginVersion, hasWorkspace,
             onMdText: setMdText, onSave: saveAgentsMd, onReset: resetAgentsMd,
             onInjectWc: toggleInjectWc, onInjectWs: toggleInjectWs, onFollowVersion: toggleFollowVersion,
           })

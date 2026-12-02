@@ -31,7 +31,7 @@ import { createRequire } from 'node:module'
 import { resolve, sep, join, isAbsolute, dirname, basename, relative } from 'node:path'
 import { McBot, lossless, logLine, libraryInfo } from './src/core.mjs'
 import { defineTool, toolDefKind } from './src/tool-def.mjs'
-import { versionPromptText, versionPromptTitle, versionPromptSource } from './src/version-prompt.mjs'
+import { createPromptSegmentInjector, loadPromptSegments, promptEnvironmentHash, readSegmentBatch } from './src/prompt-segments.ts'
 import { Watchdog } from './src/watchdog.ts'
 import { MemoryStore } from './src/memory.mjs'
 import { PluginConfig, DEFAULT_CONFIG, resolveStateDir } from './src/config.mjs'
@@ -380,6 +380,10 @@ class McRegistry {
 /* ============================ 插件主体 ============================ */
 
 export function apply(ctx, rawConfig) {
+  const builtInSegments = loadPromptSegments(new URL('./dev-docs/prompt-translated/segments/', import.meta.url))
+    // PTC 文案依赖尚未注册的 mc_ptc 工具。
+    .filter(({ name }) => name !== 'whale-craft:ptc' && name !== 'whale-craft:ptc-type')
+  const segmentNotice = createPromptSegmentInjector(promptEnvironmentHash(ctx.profileContext?.installAnchor, PLUGIN_VERSION), builtInSegments)
   const config = { ...(rawConfig ?? {}) }
   const registry = new McRegistry(ctx, config)
 
@@ -987,8 +991,6 @@ export function apply(ctx, rawConfig) {
             workspacePath: null,
             workspaceExists: false,
             rulesExists: false,
-            // 版本内置提示词（随版本发布、只读展示）——无工作区时也要能看到它说了什么
-            versionPrompt: { version: PLUGIN_VERSION, title: versionPromptTitle(PLUGIN_VERSION), text: versionPromptText() },
             injection: null,
             hasWorkspace: false,
             readOnly: true,
@@ -1012,9 +1014,7 @@ export function apply(ctx, rawConfig) {
           workspaceExists: existsSync(wsPath),
           // 本提示词那个文件（RULES.md）在不在 —— 前端据此给名字加"缺失"样式
           rulesExists: existsSync(cur.path),
-          // 版本内置提示词（顶层放一份，无工作区分支同构，省得前端分两路取）
-          versionPrompt: { version: PLUGIN_VERSION, title: versionPromptTitle(PLUGIN_VERSION), text: versionPromptText() },
-          // 「提示词」页要能直接告诉用户"这几段到底会不会进模型"（省得靠猜）
+          // 工作区规则文件的投递状态。
           injection: promptInjectionStatus(safeAgentById(sessionId)),
           hasWorkspace: true,
           readOnly: false,
@@ -1265,7 +1265,7 @@ export function apply(ctx, rawConfig) {
         ? userMessage({ content: [{ type: 'text', text: `[system] ${text}` }], source: { kind: 'user' } })
         : userMessage({
           content: [{ type: 'text', text }],
-          source: { kind: 'plugin:whale_craft', form: 'notice', summary: `连接到MC：${address}`.slice(0, 120) },
+          source: { kind: 'plugin:whale_craft', form: 'notice', type: 'quick-connect', summary: `连接到MC：${address}`.slice(0, 120) },
         })
       agent.steer(message)
       logLine(`连接到MC：已${asUser ? '投递玩家消息' : '注入提示词'}（${address}｜${accountLabel}｜via=${via}）`)
@@ -2953,8 +2953,8 @@ export function apply(ctx, rawConfig) {
    *
    * 投两到三条（各一条插件提示行）：
    *    ① `<工作区>/AGENTS.md`（开关 `injectWorkspaceAgentsMd`）—— 用户要求先投它
-   *    ② `<工作区>/.whale-craft/RULES.md`（开关 `injectWhaleCraftAgentsMd`）
-   *    ③ 版本硬提示词（无开关；见 src/version-prompt.mjs）
+   *    ② 用户自定义 `<工作区>/.whale-craft/RULES.md`（开关 `injectWhaleCraftAgentsMd`）
+   *    ③ 内置提示词片段（无开关；见 src/prompt-segments.ts）
    *
    * 🔴 为什么走这条路：宿主注入工作区 `AGENTS.md` **不用 systemPrompt** ——
    *    `packages/context/agent-instructions` 把一条消息放进 `agent.inbox.nextStep`
@@ -3054,17 +3054,6 @@ export function apply(ctx, rawConfig) {
   }
 
   /**
-   * 把一条插件提示行放进会话的"待投递"队列。
-   * 优先用宿主的 inbox API（`append` → 会**durable** 落事件 + 通知投影；宿主自己也走 splice 系列），
-   * 老版本/替身没有这个 API 才退回直接 push。
-   */
-  const pushNotice = (inbox, message) => {
-    if (typeof inbox.append === 'function') { inbox.append('next-step', message); return true }
-    if (Array.isArray(inbox.nextStep)) { inbox.nextStep.push(message); return true }
-    return false
-  }
-
-  /**
    * **清掉还没投递的**本插件提示行（切出 MC 模式时用）。
    *
    * 🔴 2026-09-18 变简单了（挂载点搬到 `agent/pre-step` 之后）：
@@ -3082,7 +3071,7 @@ export function apply(ctx, rawConfig) {
     let removed = 0
     if (inbox && Array.isArray(inbox.nextStep)) {
       for (const m of [...inbox.nextStep]) {
-        if (!isOurNotice(m)) continue
+        if (!isOurInstructionNotice(m) && !readSegmentBatch(m?.source)) continue
         try {
           if (typeof inbox.remove === 'function' && m?.id !== undefined && inbox.remove(m.id) === true) { removed++; continue }
           const i = inbox.nextStep.indexOf(m)
@@ -3118,7 +3107,7 @@ export function apply(ctx, rawConfig) {
   }
 
   /**
-   * **每个请求组装之前对账一次**：现在是 MC 模式 + 这个模式还没投过 → 投三条插件提示行。
+   * 对账工作区的可选规则文件。内置提示词片段由可见上下文单独对账。
    *
    * 🔴 2026-09-18 改挂载点（用户："应该切换到正确的挂载点"）。挂在这里而不是"会话开始/切模式那一刻"，
    *    是因为**模式的最终值在第一次请求之前仍然可能变**（宿主允许空白期反复切 preset：
@@ -3157,19 +3146,12 @@ export function apply(ctx, rawConfig) {
       const root = memoryRootFor(cwd)
       ensureAgentsMdFile(root)
       const cur = readAgentsMd(root)
-      items.push({
+      if (cur.source === 'custom') items.push({
         rel: '.whale-craft/RULES.md',
         title: '提示词注入：.whale-craft/RULES.md',
-        text: `【Whale Craft 行事准则（${cur.source === 'custom' ? 'Master 自定义版' : '默认版'}）】\n\n${cur.text.trim()}`,
+        text: cur.text.trim(),
       })
     }
-    // ③ **版本硬提示词**（随插件版本发布、硬编码、不给开关）：紧跟行事准则之后，
-    //    读起来就是"对这个版本的工具成熟度的补充说明"。见 src/version-prompt.mjs。
-    items.push({
-      rel: versionPromptSource(PLUGIN_VERSION),
-      title: versionPromptTitle(PLUGIN_VERSION),
-      text: versionPromptText(),
-    })
     if (!items.length) return { delivered: false, todo: [], queued: 0, reason: 'no-items' }
 
     const ledger = ledgerOf(agent)
@@ -3186,7 +3168,6 @@ export function apply(ctx, rawConfig) {
       return { delivered: false, todo: [], queued: queuedRels.size }
     }
     // 只负责"算出该投什么"；**真正入队/改写本步消息**由 pre-step 监听器做（那里才有 decision）。
-    // 注：版本提示的短哈希由 `versionPromptTitle()` 自己带进折叠标题，这里不需要再算。
     return { delivered: true, todo, queued: queuedRels.size }
   }
 
@@ -3240,16 +3221,17 @@ export function apply(ctx, rawConfig) {
    */
   const enterWithNotices = (agent, decision) => {
     try {
-      if (!decision || decision.kind !== 'enter') return decision
-      const r = reconcileNotices(agent)
-      if (!r.todo.length) return decision
-      // 队列里若有残留的自家提示行，先摘掉：它们马上要作为**本步消息**送出去了，
-      // 留着会让下一步再送一遍（重复注入）。
-      try { withdrawAgentsMdNotices(agent) } catch { /* 摘不掉也不影响本步 */ }
-      markNoticesSent(agent, r.todo)
-      const msgs = (decision.messages ?? []).filter((m) => !isOurInstructionNotice(m))
-      const out = { ...decision, messages: [...noticeMessagesFor(r.todo), ...msgs] }
-      return out
+      if (decision?.kind !== 'enter' || !isMcModeAgent(agent) || !workspaceOf(agent)) return decision
+      const messages = decision.messages ?? []
+      const manual = messages.some(({ source }) => source?.kind === 'user'
+        || (source?.kind === 'plugin:whale_craft' && source.type === 'quick-connect'))
+      const { todo } = reconcileNotices(agent)
+      const batch = agent.session && segmentNotice(agent.session, manual)
+      if (!todo.length && !batch) return decision
+      const notices = noticeMessagesFor(todo)
+      if (batch) notices.push(userMessage(batch))
+      if (todo.length) markNoticesSent(agent, todo)
+      return { ...decision, messages: [...notices, ...messages] }
     } catch (e) {
       // 绝不带崩这一轮：改写失败就用内层原样结果。
       logLine(`提示词注入失败（不打断本轮，按原样继续）：${e?.message ?? e}｜${String(e?.stack ?? '').split('\n')[1] ?? ''}`)
@@ -3275,7 +3257,6 @@ export function apply(ctx, rawConfig) {
   const noticeRelCandidates = () => [
     'AGENTS.md',
     '.whale-craft/RULES.md',
-    versionPromptSource(PLUGIN_VERSION),
   ]
 
   /**
@@ -3313,23 +3294,14 @@ export function apply(ctx, rawConfig) {
       },
       // **实际投出去的文件名**（投递是唯一通道，这就是判据本身）
       notices: sent,
-      // 版本硬提示词（随版本发布、无开关）：界面上只读展示（正文也带上，方便用户看它到底说了什么）
-      versionPrompt: {
-        version: PLUGIN_VERSION,
-        title: versionPromptTitle(PLUGIN_VERSION),
-        text: versionPromptText(),
-        bytes: Buffer.byteLength(versionPromptText()),
-      },
       // 保留 registered/segments 两个键名（前端与 mc_diag 在用）：现在两者同源 —— 都是"真的投了"
       registered: {
         'agents-md': sent.includes('.whale-craft/RULES.md'),
         'workspace-agents-md': sent.includes('AGENTS.md'),
-        'version-prompt': sent.some((r) => String(r).startsWith('whale_craft@')),
       },
       segments: {
         'agents-md': sent.includes('.whale-craft/RULES.md'),
         'workspace-agents-md': sent.includes('AGENTS.md'),
-        'version-prompt': sent.some((r) => String(r).startsWith('whale_craft@')),
       },
       // ⚠️ 这里只留**用户看不出来、又真的影响投递**的原因。
       //    "还没到投递时机 / 开关是关的" 这种**不用提示**（用户 2026-09-18：多余）——
@@ -3874,7 +3846,26 @@ export function apply(ctx, rawConfig) {
       }
       return enterWithNotices(agent, inner)
     }))
-    return () => { for (const off of handlers) { try { off?.() } catch {} } }
+    let active = true
+    handlers.push(ctx.on('session/event', (session, event) => {
+      if (event.type !== 'compaction/end') return
+      // 宿主禁止在 session/event 中重入 append。压缩提交结束后补投，覆盖手动压缩和同一步模型重试。
+      queueMicrotask(() => {
+        if (!active) return
+        try {
+          const agent = safeAgentById(session.id)
+          if (agent?.session !== session || !isMcModeAgent(agent) || !workspaceOf(agent)) return
+          const batch = segmentNotice(session, false)
+          if (batch) session.append('user/message', userMessage(batch), { surfaceOp: 'append' })
+        } catch (e) {
+          logLine(`压缩后补投提示词片段失败：${e?.message ?? e}`)
+        }
+      })
+    }))
+    return () => {
+      active = false
+      for (const off of handlers) { try { off?.() } catch {} }
+    }
   }, 'whale_craft: mc-mode policy')
 
   /* ── 管理工具：只有**非 MC 模式**会话能用（MC 模式看不见 + 调了被 guard 拒）── */
@@ -3962,7 +3953,7 @@ export function apply(ctx, rawConfig) {
   ctx.tools.register(asTool({
     name: 'mc_debug_diag',
     description: '【调试】诊断：当前会话的机器人内部状态（物理/控制位/收包）——排查"走不动/收不到消息"用。'
-      + '同时报**提示词注入状态**（`promptInjection`：三段提示词各自会不会注入、为什么不会）。',
+      + '同时报工作区规则文件的投递状态（`promptInjection`）。',
     parameters: {},
     output: text(),
     async execute(args, exec) {

@@ -96,17 +96,18 @@ DSH host 进程
 
 ## 6. 提示词注入体系（唯一通道 = 插件提示行）
 
-**本插件不往系统提示词里塞任何东西**。注入 = 往会话投"插件提示行"，常规 2~3 条：
+提示词通过 `plugin:whale_craft/notice` 投递。首次手动请求中的投递顺序如下。
 
 | 顺序 | 内容 | 开关（默认；前两个**按工作区**，存 `<工作区>/.whale-craft/config.json`） |
 | --- | --- | --- |
 | 1 | 工作区根 `AGENTS.md`（宿主原生文件，插件再补一份） | `injectWorkspaceAgentsMd`（关） |
-| 2 | `.whale-craft/RULES.md`：行事准则（称呼/记忆/看门狗/登服/聊天/建筑/硬规矩） | `injectWhaleCraftAgentsMd`（开） |
-| 3 | **版本硬提示词**（硬编码随版本发布：哪些工具不成熟、本版本能力短板） | 无开关 |
+| 2 | `.whale-craft/RULES.md` 中用户自定义的行事准则 | `injectWhaleCraftAgentsMd`（开） |
+| 3 | 英文内置片段（按译稿索引顺序合成一条提示行） | 始终启用 |
 
 - **挂载点**：`agent/pre-step` waterfall（放行前**必须 `next()`**），把提示行改写进 `decision.messages` 的**本步最前**（不能塞 `inbox.nextStep` —— 宿主 `preStep()` 先 `inbox.claim()` 再跑瀑布，塞队列会晚一步）。
-- **去重三层**：① 台账 `noticeLedger`（指纹 `preset|PLUGIN_VERSION`）；② 会话日志回读 `deliveredRelsFor`（找 `source.plugin==='whale_craft' && form==='notice'` 的历史消息）；③ `inbox` 队列同名检查。
-- **切出 MC 模式**时 `withdrawAgentsMdNotices`：清队列 + 清台账 + 划 `since` 时间线。
+- **片段对账**由 `src/prompt-segments.ts` 实现。用户消息或用户点击连接按钮触发环境比较。环境指纹变化时，从 `session.deriveMessages()` 收集可见片段的命名空间与正文哈希。前驱也必须在可见上下文里。
+- **压缩补投**在 `compaction/end` 发布完成后补齐丢失的独立片段。宿主发布会话事件时禁止重入 append，因此在微任务中追加；`agent/pre-step` 也会检查有无未处理的压缩。详细契约见 [片段提示词注入系统](../dev-docs/prompt-system/prompt-segment.md)。
+- **文件提示去重**使用 `noticeLedger`、会话日志回读和 inbox 队列检查。切出 MC 模式时清理尚未投递的规则提示。已进入可见上下文的内置片段仍参与去重。
 - **为什么叫 RULES.md 不叫 AGENTS.md**：DSH 会把 `AGENTS.md`/`CLAUDE.md` 当工作区指令自动注入任何碰过该目录的会话（不受插件开关控制）。改名的效果 = 注入只剩插件这一条通道、且只对 MC 模式生效。老文件自动迁移进 `RULES.md`，原文件改名 `AGENTS.md.bak-<时间>`（内容不丢、宿主不再认）。
 - **受保护文件对 AI 只读**（RULES.md / AGENTS.md / config.json；文件工具 guard + `MemoryStore` 写方法两条路，判定统一在 `src/protected.mjs`）。`rulesFollowVersion`（默认开，**按工作区**）靠 config.json 的 `rulesVersion` 字段在新版本时整体替换；首次见到无记录只记版本不覆盖。旧工作区单独的 `.rules-version` 标记会在"备好记忆目录"时机迁入 config.json 并删除（迁移见 `src/wsconfig.mjs`）。
 - **消息构造**走 `src/user-message.mjs`：宿主 `@deepseek-ai/dsh-llm` 的 `createUserMessage` 优先、拿不到用自带等价实现 —— 因为该包曾漏进依赖声明，导致"工具都在、提示词全无"（详见 [history.md](history.md)）。

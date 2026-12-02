@@ -76,11 +76,12 @@
 - 路径守卫（原 `isAgentsMdPath`）已**移出**到 `src/protected.mjs`（与 config.json 统一判定）。
 - `syncRulesVersion(dir, version, {follow})`：无文件→建默认+`created`；有文件无版本记录→只记版本 `marked`（**不覆盖**）；版本变+follow 开→替换为默认 `replaced`；follow 关→只更新记录 `kept`（以后打开**不翻旧账**）。版本读写走 `src/wsconfig.mjs` 的 `readRulesVersion/setRulesVersion`（存 `<记忆根>/config.json` 的 `rulesVersion` 字段；旧 `.rules-version` 标记由 wsconfig.migrate 迁入后删除）。
 
-## 5. `src/version-prompt.mjs` —— 版本硬提示词
+## 5. `src/prompt-segments.ts` —— 内置提示词片段
 
-- 导出 `versionPromptText/versionPromptHash/versionPromptTitle/versionPromptSource`。哈希 = 正文 sha256 前 8 位（只标正文；正文**不含版本号**，跨版本稳定）。
-- 正文两条：① 本版本 `mc_move/mc_act/mc_build` 不成熟 → 优先 `mc_command`（`/tp` `/setblock` `/fill` `/clone`），被拒再回退；② 本版本生存/冒险能力极弱 → 先明确告知用户再尽力（已有记忆优先按记忆行事）。
-- **不可编辑、无开关**（硬编码随版本发布）——与 RULES.md（Master 维护）、记忆（玩出来的经验）三分工。
+- `loadPromptSegments` 从英译稿的片段索引按顺序读取内联正文和相对文件链接，解析 YAML 元数据并转义正文中的片段标签。哈希是实际注入正文的 UTF-8 SHA-256。
+- `promptEnvironmentHash` 从宿主安装锚点解析版本，将它与插件版本纳入指纹。附属插件列表预留为空。
+- `createPromptSegmentInjector` 从持久日志读取最近的批次环境，从当前可见消息按命名空间和哈希去重。补丁要求前驱已经可见，压缩只补独立片段。
+- 构建将译稿片段复制到 `dist/dev-docs/prompt-translated/segments/`。npm 包同时包含源码入口所需的原位置译稿。
 
 ## 6. `src/user-message.mjs` —— 插件提示行构造
 
