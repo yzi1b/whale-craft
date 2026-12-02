@@ -62,8 +62,8 @@ jobs:
           for f in package/index.js package/dist/index.js package/dist/src/session/watchdog.js package/client.js package/selfcheck.mjs \
                    package/cordis.patch.yml package/LICENSE package/README.md \
                    package/tools/check-core.mjs package/src/types.ts \
-                   package/dist/src/prompt/prompt-segments.js package/dist/dev-docs/prompt-translated/segments/_index.md \
-                   package/dev-docs/prompt-translated/segments/_index.md; do
+                   package/dist/src/prompt/prompt-segments.js package/dist/prompt/segments/_index.md \
+                   package/prompt/segments/_index.md; do
             grep -qx "$f" files.txt || { echo "::error::tarball 缺文件：$f"; exit 1; }
           done
           if grep -qE 'node_modules|/logs/|accounts\.json|config\.json|\.whale-craft' files.txt; then

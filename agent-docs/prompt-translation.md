@@ -1,6 +1,6 @@
 # 提示词翻译笔记
 
-按 [TRANSLATE.md](../dev-docs/prompt/TRANSLATE.md) 执行。源文档在 `dev-docs/prompt/` 和 `dev-docs/tools/mc-tools-full.md`，英文稿在 `dev-docs/prompt-translated/`。工具描述按原顺序集中在 [tool-description.md](../dev-docs/prompt-translated/tool-description.md)。
+按 [TRANSLATE.md](../dev-docs/prompt/TRANSLATE.md) 执行。源文档在 `dev-docs/prompt/` 和 `dev-docs/tools/mc-tools-full.md`。供参考或再次写入代码的英文稿放在 `dev-docs/prompt-translated/`；程序直接读取的英文稿放在根目录 `prompt/`，目前片段位于 `prompt/segments/`，不在参考目录重复维护。构建复制整个 `prompt/` 到 `dist/prompt/`，npm 包同时带根目录 `prompt/` 供源码入口使用。工具描述按原顺序集中在 [tool-description.md](../dev-docs/prompt-translated/tool-description.md)。
 
 ## 正文范围
 

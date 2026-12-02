@@ -41,7 +41,7 @@
     "cordis.patch.yml",
     "presets",
     "src",
-    "dev-docs/prompt-translated/segments",
+    "prompt",
     "tools",
     "extensions",
     "locale",

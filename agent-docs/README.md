@@ -32,6 +32,7 @@ DSH（DeepSeek Harness）原生插件：把一台无头 Minecraft 机器人（mi
 | `src/host/` | DSH 消息构造、工具定义和模块解析兼容 |
 | `src/config/` | 全局与工作区配置、账户、服务器历史 |
 | `src/prompt/` | 内置提示词片段和连接提示词 |
+| `prompt/` | 程序直接读取的英文提示词（片段在 `segments/`）；构建整体复制到 `dist/prompt/` 并随 npm 包分发 |
 | `src/files/` · `src/image/` · `src/web/` | 文件操作与保护、图像与 PNG、网页抓取与渲染 |
 | `src/types.ts` | 跨目录共享类型 |
 | `tools/` | `check-core.mjs`（静态检查）、`dev.mjs`（隔离调试实例，**本机主用**） |

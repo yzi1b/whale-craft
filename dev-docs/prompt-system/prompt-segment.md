@@ -77,7 +77,7 @@ previous: whale-craft:xxx #namespace:hash，不定义直接省略
 
 ## 宿主接入
 
-MC 和 MC+ 模式从 `dev-docs/prompt-translated/segments/_index.md` 依序读取英文片段。索引标题、文件链接和 YAML 元数据用于组织译稿。内置片段由宿主侧自动投递。工作区开启 `injectWorkspaceAgentsMd` 时，插件也会单独投递工作区根目录的 `AGENTS.md`。
+MC 和 MC+ 模式从 `prompt/segments/_index.md` 依序读取英文片段。索引标题、文件链接和 YAML 元数据用于组织译稿。程序直接读取的译稿放在根目录 `prompt/`，构建时整体复制到 `dist/prompt/`；供参考或写入代码的译稿仍放在 `dev-docs/prompt-translated/`。内置片段由宿主侧自动投递。工作区开启 `injectWorkspaceAgentsMd` 时，插件也会单独投递工作区根目录的 `AGENTS.md`。
 
 手动输入以及点击插件的连接按钮都能触发环境比较。环境指纹使用宿主安装版本和插件版本，附属插件列表暂为空。会话日志保存最近一次投递的环境，宿主当前的可见消息用于判断片段和前驱是否仍然存在。
 

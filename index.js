@@ -381,7 +381,7 @@ class McRegistry {
 /* ============================ 插件主体 ============================ */
 
 export function apply(ctx, rawConfig) {
-  const builtInSegments = loadPromptSegments(new URL('./dev-docs/prompt-translated/segments/', import.meta.url))
+  const builtInSegments = loadPromptSegments(new URL('./prompt/segments/', import.meta.url))
     // PTC 文案依赖尚未注册的 mc_ptc 工具。
     .filter(({ name }) => name !== 'whale-craft:ptc' && name !== 'whale-craft:ptc-type')
   const segmentNotice = createPromptSegmentInjector(promptEnvironmentHash(ctx.profileContext?.installAnchor, PLUGIN_VERSION), builtInSegments)

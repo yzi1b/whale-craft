@@ -72,7 +72,7 @@
 - `loadPromptSegments` 从英译稿的片段索引按顺序读取内联正文和相对文件链接，解析 YAML 元数据并转义正文中的片段标签。哈希是实际注入正文的 UTF-8 SHA-256。
 - `promptEnvironmentHash` 从宿主安装锚点解析版本，将它与插件版本纳入指纹。附属插件列表预留为空。
 - `createPromptSegmentInjector` 从持久日志读取最近的批次环境，从当前可见消息按命名空间和哈希去重。补丁要求前驱已经可见，压缩只补独立片段。
-- 构建将译稿片段复制到 `dist/dev-docs/prompt-translated/segments/`。npm 包同时包含源码入口所需的原位置译稿。
+- 程序读取的译稿片段位于根目录 `prompt/segments/`；构建将整个 `prompt/` 复制到 `dist/prompt/`。npm 包同时包含源码入口所需的根目录 `prompt/`，参考译稿目录 `dev-docs/prompt-translated/` 不参与打包。
 
 ## 6. `src/host/user-message.mjs` —— 插件提示行构造
 

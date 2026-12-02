@@ -13,11 +13,11 @@ if (existsSync(dist)) rmSync(dist, { recursive: true, force: true })
 execFileSync(process.execPath, [tsc, '--project', join(root, 'tsconfig.build.json')], { cwd: root, stdio: 'inherit' })
 
 // DSH 从发布入口向上找包清单来定位客户端；dist/ 必须沿用根目录的 package.json。
-const promptPath = join('dev-docs', 'prompt-translated', 'segments')
+const promptPath = 'prompt'
 cpSync(join(root, promptPath), join(dist, promptPath), { recursive: true })
 
 if (!existsSync(join(dist, 'index.js'))) throw new Error('TypeScript 构建未生成发布入口 dist/index.js')
 const { loadPromptSegments } = await import(pathToFileURL(join(dist, 'src', 'prompt', 'prompt-segments.js')).href)
-loadPromptSegments(pathToFileURL(join(dist, promptPath) + '/'))
+loadPromptSegments(pathToFileURL(join(dist, promptPath, 'segments') + '/'))
 
 console.log('✅ 发布构建完成：dist/ 入口、运行模块、声明文件与 source map 均已生成')
