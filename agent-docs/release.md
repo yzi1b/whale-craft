@@ -43,7 +43,13 @@
 6. **npm "先探再发"**：探测仓库 secret `NPM_TOKEN` —— 有才发（发布前再查 `npm view <pkg>@<版本>` 防重复，已存在则跳过）；
    **没有就打一条 notice 跳过，工作流照样绿**（2026-09-17 的教训：token 失效让"整条红叉、而发布其实早就成功"）。
 
-GitHub 的预发布标志与 npm dist-tag 独立。目前工作流的 npm 发布沿用默认 `latest`（此前 beta.3 也在该标签）；本机发布默认同样为 `latest`，可用 `--tag next` 改变。仅给 GitHub 加预发布标记不会自动切换 npm 标签。
+GitHub 的预发布标志与 npm dist-tag 独立。工作流显式使用 `npm publish --tag latest`（此前 beta.3 也在该标签）；本机发布默认同样为 `latest`，可用 `--tag next` 改变。npm 对预发布版本要求显式指定标签，不能再依赖隐式默认值。仅给 GitHub 加预发布标记不会自动切换 npm 标签。
+
+### npm 失败后的补发
+
+如果 GitHub Release 已成功创建而 npm 发布失败，先修复工作流并推送。在 Actions 的 Release 工作流中选择包含修复的分支，手动运行时填写原 `release_tag`（例如 `v0.2.0-beta.4`）。新工作流会 checkout 该 tag 的源码，重新检查和构建，保留已存在的 GitHub Release 与附件，然后补发尚未存在的 npm 版本。不要移动已发布的 tag，也不要直接重跑使用旧工作流定义的失败 run。
+
+2026-12-02 首次 beta.4 发 npm 因未显式传 `--tag` 被 npm CLI 拒绝；`always-auth` 是 setup-node 生成配置引起的警告，不能据此判断密钥失效。只有后续出现认证/授权错误时才排查 `NPM_TOKEN`。
 
 ## 3. `ci.yml` 行为（push main / dev / PR）
 

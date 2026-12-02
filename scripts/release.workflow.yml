@@ -15,6 +15,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '要发布或补发的已有 tag（如 v0.2.0-beta.4）'
+        required: true
+        type: string
 
 permissions:
   contents: write   # 建 Release 要写权限
@@ -22,8 +27,13 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # 手动补发也构建原 tag 的源码，不把修复工作流所在分支当作发布内容。
+          ref: refs/tags/${{ env.RELEASE_TAG }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
@@ -37,7 +47,7 @@ jobs:
       - name: tag 必须和 package.json 版本一致
         run: |
           set -euo pipefail
-          TAG="${GITHUB_REF_NAME#v}"
+          TAG="${RELEASE_TAG#v}"
           PKG="$(node -p "require('./package.json').version")"
           echo "tag=$TAG  package.json=$PKG"
           [ "$TAG" = "$PKG" ] || { echo "::error::tag 与 package.json 版本不一致"; exit 1; }
@@ -90,14 +100,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "::notice::GitHub Release 已存在，保留原发布内容并继续 npm 发布"
+            exit 0
+          fi
           VERSION="$(node -p "require('./package.json').version")"
           release_flags=()
           # 依据版本号的预发布段判断；构建元数据中的连字符不算预发布。
           if [[ "${VERSION%%+*}" == *-* ]]; then
             release_flags+=(--prerelease --latest=false)
           fi
-          gh release create "$GITHUB_REF_NAME" \
-            --title "$GITHUB_REF_NAME" \
+          gh release create "$RELEASE_TAG" \
+            --title "$RELEASE_TAG" \
             --notes-file notes.md \
             "${release_flags[@]}" \
             whale_craft-*.zip
@@ -132,5 +146,6 @@ jobs:
           # --ignore-scripts：上面「发布前必须全绿」已经跑过类型检查、构建、check-core + selfcheck 了，
           # 不加还会经 prepublishOnly 再跑一遍同一套（重复又慢）。prepublishOnly 留着，
           # 是给"裸跑 npm publish"兜底的 —— 不走这条流程的人照样拦得住坏树。
-          npm publish --access public --ignore-scripts
+          # npm 对预发布版本要求显式指定标签；沿用本项目 beta 版本的 latest 发布策略。
+          npm publish --access public --ignore-scripts --tag latest
           echo "已发布 https://www.npmjs.com/package/whale_craft/v/${VERSION}"
