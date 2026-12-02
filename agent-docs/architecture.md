@@ -1,6 +1,6 @@
 # 架构
 
-> 快照：**0.2.0**（开发中，未发布；2026-10-04）。行号会漂，指路以"文件 + 符号名"为准。
+> 快照：**0.2.0-beta.4 发布准备**（2026-12-02）。行号会漂，指路以"文件 + 符号名"为准。
 
 ## 1. DSH 插件形态与挂载
 
@@ -8,7 +8,7 @@ whale_craft 是**标准 DSH 插件**（两半端）：
 
 | 半端 | 文件 | 挂载方式 |
 | --- | --- | --- |
-| host（服务端） | `index.js` + `src/` | `package.json` → `dsh.bundle.patch: ./cordis.patch.yml`；profile 的 `dsh.profile.bundles` 里列包名即生效 |
+| host（服务端） | `index.js` + `src/`（发布入口 `dist/index.js`） | `package.json` → `dsh.bundle.patch` 数组挂载 `cordis.patch.yml` 与两个 `presets/*.patch.yml`；由宿主 profile 加载 |
 | client（浏览器） | `client.js` | `package.json` → `exports["./client"]`；`dsh.client.platform: "web"` |
 
 - `cordis.patch.yml` 内容就一件事：`insert: - id: whale_craft / name: whale_craft`（2026-10-02 起连 config 块也去掉了——`autoConnect` 是 0.1 时代的死配置）。

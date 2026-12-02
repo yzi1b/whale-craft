@@ -90,9 +90,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          release_flags=()
+          # 依据版本号的预发布段判断；构建元数据中的连字符不算预发布。
+          if [[ "${VERSION%%+*}" == *-* ]]; then
+            release_flags+=(--prerelease --latest=false)
+          fi
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
             --notes-file notes.md \
+            "${release_flags[@]}" \
             whale_craft-*.zip
 
       # ── 发 npm（配了 NPM_TOKEN 才发）──────────────────────────────────────────

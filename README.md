@@ -5,9 +5,17 @@
 **让 DSH 玩 MC** —— 一个 DSH（DeepSeek Harness）原生插件
 把一台无头 Minecraft 机器人（mineflayer）跑在 DSH 进程里，让它进入到MC服务器中，通过工具调用与世界和玩家交互，完成创造、生存任务。
 
+> ⚠️ **本项目即将迁移**
+>
+> whale-craft 将不再发布 0.2.0 正式版。下一次发布正式版时，版本号将直接跃升至 `1.0.0`。同时，插件包名将由现在的 `whale_craft` 改为 `@whale-craft/dsh-plugin`。旧 `whale_craft` 包将会标记为过时。请做好迁移包名的准备。本次 beta.4 仍使用现有包名和仓库。
+>
+> 另外，本插件仓库将在 1.0.0 正式发布时迁移至 `github.com/whale-craft-dev/dsh-whale-craft`。
+>
+> 以上内容不包含任何发布 1.0.0 正式版时间的承诺。正式版发布前是否还有其他测试版发布尚不确定。正式版发布前不会进行迁移。
+
 - 🎮 **每会话一个独立机器人**：不同对话可以连不同服务器、用不同账号，互不干扰
 - 👀 **看到这个世界**：地形图、高度图，以及方块、实体探索工具，帮助AI了解这个世界
-- 🔔 **单代理+看门狗**：使用一个主代理作为“大脑”，使用看门狗接收事件、记录消息。适时唤醒、打断AI，确保助理及时相应发生的各种事件，如玩家召唤
+- 🔔 **单代理+看门狗**：一个主代理负责决策，看门狗接收和记录游戏事件，按当前任务的配置提醒或打断助理，例如响应玩家召唤
 - 🧠 **长期记忆**：`<工作区>/.whale-craft/` 文档树，由助理自动维护，保证工作、冒险的可持续性
 - 🖥️ **友好的 UI**：游戏状态条、停止按钮、MC设置，以及一键连接到MC，简单易用
 - 🔒 **账户安全**：支持离线账户、第三方皮肤站账户。凭据写在宿主配置中，AI不会直接拿到，使用类似“凭据管理器”的机制进行操作
@@ -17,11 +25,9 @@
 >
 > 预览版，要求 DSH **0.2.2-rc.1 及以上**。低版本不再兼容，仅保留用户数据迁移。**预览版可能存在未知问题，如遇到请向我们反馈。**
 >
-> ⚠️ **相对于 0.1 的破坏性变更**
+> ⚠️ **破坏性变更**
 >
-> 1. 插件现要求 DSH 最低版本为 0.2.2-rc.1，不再支持更低版本。*解决方案：将你的 DSH 升级至 0.2.2-rc.1 及以上版本。*
-> 2. 除了MC和MC+模式外，其余模式无法再调用MC游戏相关工具。*解决方案：将需要使用MC工具的会话迁移到MC+模式，找到助手的最后一个回答，点击“方块”图案的“创建MC+分支”按钮。*
-> 3. 此前对Minecraft 26.2的临时支持已移除。*解决方案：等待后续版本。MineFlayer支持Minecraft 26.2后，我们会及时跟进。*
+> 相较于 *0.1*、*0.2.0-beta.3* 存在破坏性变更，如果你从先前版本升级，请仔细阅读[变更日志](CHANGELOG.md)。
 
 ---
 
@@ -126,7 +132,7 @@ npm run dev:types             # 持续类型检查；另开终端运行 npm run 
 `selfcheck.mjs` 覆盖：工具面与参数、每会话实例隔离、超时/中断、放置判据（与 `minecraft-data` 真值表比对）、
 看门狗唤醒投递与 job 结算、未签名/系统位置聊天的识别、工作区初始化与文件路径穿越防护、**设置 HTTP 真路由与信任栅栏**、
 账户库与凭据隔离、配置校验、
-提示词片段去重与压缩补投、preset 自检与重建、**强制停止的四步顺序**、
+提示词片段去重与压缩补投、声明式 preset 挂载、游戏会话关闭与看门狗同步结算、
 依赖面（含"`vec3` 与 `mineflayer` 必须是同一份"这类运行时断言），以及客户端 bundle 的静态检查。
 
 CI（`.github/workflows/ci.yml`）在 **Ubuntu 和 Windows 上均使用 Node 24**，各跑一次类型检查、语法检查、自检和构建；
@@ -134,9 +140,10 @@ CI（`.github/workflows/ci.yml`）在 **Ubuntu 和 Windows 上均使用 Node 24*
 再跑一遍 **干净环境回归**（pack → 独立目录 `npm install` → `import('whale_craft')` 必须成功 ——
 本机 link 安装永远测不出「宿主包解析不到」，只有干净安装复现得了用户环境，见 issue #5）。
 
-发布走 tag（`.github/workflows/release.yml`）：`git tag v0.1.7 && git push origin v0.1.7` →
+发布走 tag（`.github/workflows/release.yml`）：`git tag v0.2.0-beta.4 && git push origin v0.2.0-beta.4` →
 使用 Node 24 跑 `npm run check` + 校验 tag 与 `package.json` 版本一致，再 `npm pack` 并把 zip 挂到 GitHub Release
 （正文取 `CHANGELOG.md` 里本版本那一节），最后**发 npm**（用仓库 secret `NPM_TOKEN`）。
+包含预发布段的版本（如 `beta`、`rc`）自动标为 GitHub 预发布，不设为最新正式版。npm 发布仍沿用 `latest` 标签；本机发布时可用 `--tag next` 指定其他标签。
 发版工作流和本机发布脚本已先检查，再用 `npm publish --ignore-scripts` 避免重复；直接运行 `npm publish` 时由 `prepublishOnly` 执行完整检查。
 
 - 🔴 **npm 那步是"先探再发"**：仓库里配了 `NPM_TOKEN` 才发；**没配就明确跳过**（只发 Release，工作流照样绿）。
@@ -144,7 +151,7 @@ CI（`.github/workflows/ci.yml`）在 **Ubuntu 和 Windows 上均使用 Node 24*
   名字必须是 `NPM_TOKEN`，值是 npm 的 Automation token。
 - 也可以**在本机手动发**（不依赖任何 secret）：`npm login` 后跑 `npm run publish:npm`
   —— 前置校验、失败即停、默认要确认，细则见 `agent-docs/release.md`。
-- **每个版本改了什么**见 [`CHANGELOG.md`](CHANGELOG.md)（`0.2.0-beta.4`：要求 DSH 0.2.2、移除旧宿主兼容层；`0.2.0-beta.3`：新增联网搜索 / 网页抓取 / 规则查看 / 文件系统工具、
+- **每个版本改了什么**见 [`CHANGELOG.md`](CHANGELOG.md)（`0.2.0-beta.4`：新游戏会话与看门狗、片段提示词、一键停止、重连修复，并要求 DSH 0.2.2 / Node 24.9；`0.2.0-beta.3`：新增联网搜索 / 网页抓取 / 规则查看 / 文件系统工具、
   MC 模式工具面调整，修 DSH 0.2.1-rc.2 上新建会话报错；`0.2.0-beta.2`：修新 DSH 上装不上 / 跑不起来、
   新增 MC+模式、连接类工具收口；`0.1.7`：修 1.21/1.21.1 进服掉线、断线状态不同步、`mc_events` 等待堵住唤醒；
   `0.1.6`：修皮肤站登录 400；`0.1.5`：修"连不存在的服把整个 DSH 搞崩"、`mc_lan` 只留局域网公告、新增 `mc_ping`）。
@@ -162,7 +169,7 @@ CI（`.github/workflows/ci.yml`）在 **Ubuntu 和 Windows 上均使用 Node 24*
   **图片**。三类都走插件**自己**的抓取（不依赖宿主），**一次请求**；**图片只支持 png / jpeg / gif / webp 四种**（别的格式一律算不支持），
   模型有视觉时直接把图给它看，也可以用 `dist` 参数把它存成文件。
   🔴 抓取**只能访问公网地址**（内网 / 本机 / 本机服务地址一律拒），图片同样；**不支持代理**（宿主有代理配置时也走直连）。
-- 工具描述与文档目前是**中文**。
+- 用户文档与工具描述以中文为主；内置提示词片段使用英文。
 - **能连的 MC 版本取决于依赖里的 `mineflayer`**；想连官方还没支持的新版本，可以自行替换 profile 里的那一份。
 
 ## AI 使用
@@ -186,9 +193,17 @@ MIT（见 `LICENSE`）。第三方组件与许可见 `THIRD_PARTY_NOTICES.md`。
 (mineflayer) inside the DSH process, joins a Minecraft server, and interacts with the world and
 players through tool calls to build, survive and finish tasks.
 
+> ⚠️ **Planned project migration**
+>
+> whale-craft will not have a stable 0.2.0 release. The next stable release will be `1.0.0`, and the plugin package will be renamed from `whale_craft` to `@whale-craft/dsh-plugin`. The old `whale_craft` package will be deprecated. Please prepare for the package-name change. This beta.4 release still uses the current package name and repository.
+>
+> The repository will also move to `github.com/whale-craft-dev/dsh-whale-craft` when 1.0.0 is officially released.
+>
+> No release date is promised for 1.0.0. Whether there will be more preview releases before then is undecided. The package and repository will not migrate before the stable release.
+
 - 🎮 **One bot per conversation** — different chats can play on different servers with different accounts, independently.
 - 👀 **It sees the world** — terrain and height maps, plus block/entity exploration tools, help the agent understand the world.
-- 🔔 **One agent + a watchdog** — a single main agent is the "brain"; the watchdog receives events and logs messages, waking and interrupting the agent at the right moment so it reacts to what happens, e.g. a player calling it.
+- 🔔 **One agent + a watchdog** — one main agent makes decisions; the watchdog receives and records game events, then reminds or interrupts the agent according to the current task's settings, for example when a player calls it.
 - 🧠 **Long-term memory** — a document tree under `<workspace>/.whale-craft/`, kept up to date by the agent, so work and adventures continue across sessions.
 - 🖥️ **Friendly UI** — a game status chip, a stop button, MC Settings, and one-click "Connect to MC".
 - 🔒 **Account safety** — offline and third-party (Yggdrasil) accounts. Credentials live in the host config and are never handed to the model directly, via a credential-manager-style flow.
@@ -199,15 +214,9 @@ players through tool calls to build, survive and finish tasks.
 > Requires DSH **0.2.2-rc.1 or newer**. Older hosts are no longer supported; only user-data migration
 > remains. **A preview may have unknown issues — please report them if you hit any.**
 >
-> ⚠️ **Breaking changes from 0.1**
+> ⚠️ **Breaking changes**
 >
-> 1. The plugin now requires DSH 0.2.2-rc.1 or newer; older versions are no longer supported.
->    *Fix: upgrade DSH to 0.2.2-rc.1 or above.*
-> 2. Outside MC and MC+ mode, other modes can no longer call MC game tools. *Fix: move the session
->    that needs them to MC+ mode — find the last assistant reply and click the "box"-icon "Create MC+
->    branch" button.*
-> 3. The earlier temporary support for Minecraft 26.2 has been removed. *Fix: wait for a later
->    release; we will follow up once MineFlayer supports Minecraft 26.2.*
+> There are breaking changes from *0.1* and *0.2.0-beta.3*. If you are upgrading from an earlier version, please read the [changelog](CHANGELOG.md) carefully.
 
 ---
 
@@ -314,8 +323,8 @@ provides strict checking and reproducible build artifacts. Legacy `.mjs` modules
 timeouts/interruption, placement rules (checked against the real `minecraft-data` table), watchdog
 wake-up delivery and job settlement, recognition of unsigned / system-slot chat, workspace
 initialization and file path-traversal protection, **the settings HTTP real route and trust fence**,
-the account store and credential isolation, config validation, prompt-injection de-duplication and
-version notes, preset self-check and rebuild, **the four-step stop sequence**, the dependency surface
+the account store and credential isolation, config validation, prompt-segment de-duplication and
+restoration after compaction, declarative preset mounting, game-session closure and watchdog settlement, the dependency surface
 (including runtime assertions like "`vec3` and `mineflayer` must be the same copy"), and a static
 check of the client bundle.
 
@@ -325,10 +334,11 @@ The "package" job waits for both platforms to pass, builds with Node 24 without 
 directory → `import('whale_craft')` must succeed — a local link install can never catch "host packages
 not resolvable"; only a clean install reproduces the user's environment, see issue #5).
 
-Releases go through a tag (`.github/workflows/release.yml`): `git tag v0.1.7 && git push origin v0.1.7`
+Releases go through a tag (`.github/workflows/release.yml`): `git tag v0.2.0-beta.4 && git push origin v0.2.0-beta.4`
 → run `npm run check` with Node 24 + verify the tag matches the `package.json` version, then `npm pack` and
 attach the zip to the GitHub Release (the body is taken from that version's section in `CHANGELOG.md`),
-and finally publish to npm (using the repo secret `NPM_TOKEN`). The release workflow and local publishing script check first, then use `npm publish --ignore-scripts` to avoid duplicate checks. A direct `npm publish` runs the full checks through `prepublishOnly`.
+and finally publish to npm (using the repo secret `NPM_TOKEN`). Versions with a prerelease component, such as beta or rc, are marked as GitHub prereleases and are not selected as the latest stable release. npm publishing continues to use the `latest` tag; the local publishing script accepts `--tag next` for a different tag.
+The release workflow and local publishing script check first, then use `npm publish --ignore-scripts` to avoid duplicate checks. A direct `npm publish` runs the full checks through `prepublishOnly`.
 
 - 🔴 The npm step "checks before publishing": it only publishes when the repo has `NPM_TOKEN`; **if not,
   it skips explicitly** (Release only, the workflow still goes green). Add the secret at
@@ -337,7 +347,7 @@ and finally publish to npm (using the repo secret `NPM_TOKEN`). The release work
 - You can also **publish from your own machine** (no secret needed): `npm login`, then
   `npm run publish:npm` — pre-flight checks, stops on failure, asks for confirmation by default;
   details in `agent-docs/release.md`.
-- **What changed in each version** — see [`CHANGELOG.md`](CHANGELOG.md) (`0.2.0-beta.4`: requires DSH 0.2.2 and removes legacy-host compatibility; `0.2.0-beta.3`: web search,
+- **What changed in each version** — see [`CHANGELOG.md`](CHANGELOG.md) (`0.2.0-beta.4`: new game sessions and watchdog, prompt segments, one-click stop, reconnection fixes, and DSH 0.2.2 / Node 24.9 requirements; `0.2.0-beta.3`: web search,
   web fetch, rules inspection and filesystem tools, MC-mode toolset changes, fix for session creation
   errors on DSH 0.2.1-rc.2; `0.2.0-beta.2`: fixes so it installs / runs on the new DSH, new MC+ mode,
   connection tools consolidated; `0.1.7`: 1.21/1.21.1 disconnect, connection state out of sync,
@@ -353,10 +363,15 @@ and finally publish to npm (using the repo secret `NPM_TOKEN`). The release work
   `.whale-craft/.out/`) and replies with `![description](.whale-craft/.out/x.png)`, which the host renders
   natively (web / desktop / reverse-proxy prefix all work). **There is no external sharing link**; use the
   host's `present` tool for separate non-image deliverables.
-- Tool descriptions and docs are currently in **Chinese**.
+- **Web fetching is off by default**: the agent in MC mode cannot fetch pages until it is enabled. MC+ mode also has the standard-mode fetching tools. Web search is a separate setting and is on by default.
+  To enable fetching, open **MC Settings → Web Search → Web Fetch**, turn on **Allow web fetching**, and configure the allowed domains
+  (one per line: exact names, `*.example.com`, `/regex/`, or `*`; the default allows `minecraft.wiki` and its subdomains),
+  or enable **Allow all domains**. The three content-type switches are on by default: **HTML**, **text** (plain text / JSON / XML, including SVG), and **images**.
+  The plugin fetches these directly in one request. Images support png / jpeg / gif / webp only; models with vision can receive the image directly, and `dist` can save it to a file.
+  Fetching is limited to public addresses: private-network and local addresses are rejected, including for images. Proxies are not supported; requests connect directly even if the host has a proxy configured.
+- User documentation and tool descriptions are mainly in Chinese; built-in prompt segments use English.
 - **Which MC versions you can connect to depends on the bundled `mineflayer`**; to connect to a version
   the official one doesn't support yet, replace that copy in the profile.
-- Archive protection relies on a host-internal method and may need follow-up after a DSH upgrade.
 
 ## AI usage
 

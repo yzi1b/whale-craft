@@ -1,9 +1,9 @@
 # 发布流程
 
-> 快照：**0.2.0**（开发中，未发布；2026-10-04）。本文是发版的**唯一权威文档**：给 agent 的摘要 + CI 行为细节 + 面向人的操作步骤与实测记录
+> 快照：**0.2.0-beta.4 发布准备**（2026-12-02）。本文是发版的**唯一权威文档**：给 agent 的摘要 + CI 行为细节 + 面向人的操作步骤与实测记录
 > （原仓库根 `RELEASING.md` 已并入本文）。
-> ⚠️ 当前状态：**版本号已宣告为 `0.2.0`（`package.json` 已改），但尚未发布** —— main 距上次发布 `v0.1.7` 有一大批改动。
-> 真正发版时仍需：在 `CHANGELOG.md` 补 `[0.2.0]` 节 → 打 `v0.2.0` tag（版本号这次已提前升好）。
+> 当前 package.json 为 `0.2.0-beta.4`，要求 DSH `>=0.2.2-rc.1 <0.3.0`、Node `>=24.9.0`。CHANGELOG 本节已汇总 beta.3 以来的用户可见变化，日期暂定 2026-12-02，实际发布前复核。
+> 文档整理不代表已经发布。仍需最终实机验收、确认目标提交的 CI 与干净安装回归通过，再推送 `v0.2.0-beta.4` tag。发布后的状态以 GitHub Release 和 npm registry 为准。
 
 ## 0. 两条渠道，互不依赖
 
@@ -15,7 +15,7 @@
 > 🔴 **2026-09-18 起 npm 步骤加回工作流了**（用户要求），但**是"先探再发"**：仓库
 > Settings → Secrets and variables → Actions 里有 `NPM_TOKEN` 才发；**没配就明确跳过并打一条 notice**，
 > 工作流照样绿 —— 不会再出现 2026-09-17 那种"token 失效 → 整条红叉、而发布其实早就成功"的情况。
-> 想完全不依赖 secret，就走 §6 在本机手动发。
+> 想完全不依赖 secret，就走 §5 在本机手动发。
 
 ## 1. 版本纪律（发版前必做）
 
@@ -23,13 +23,13 @@
 2. `CHANGELOG.md` 加一节 `## [<版本>] - YYYY-MM-DD`（**Release 正文就是它**）。写**面向用户**的版本说明：现象 / 用户能看懂的根因 / 用户影响 / 不兼容变更。
    **技术细节不进 CHANGELOG** —— 代码片段、上游源码的文件:行号、自检断言与计数、内部标识符、CI 明细、给维护者的教训，
    一律写进 [`history.md`](history.md)（事故档案 + 设计决策）；CHANGELOG 是给终端用户读的；
-3. 提交、推 main；
+3. 提交文档与配置，合入并推送目标发布分支，确认目标提交的 CI 检查、打包/干净安装回归及 HOL 扫描通过。最终实机验收使用隔离 `DSH_HOME` 和工作区，至少覆盖 MC / MC+ 模式挂载、连接按钮、进服、事件提醒、停止与网络重连；
 4. 打 tag 并推：
    ```bash
-   git commit -am "0.1.7：…"
+   git commit -am "0.2.0-beta.4：更新发布文档"
    git push
-   git tag -a v0.1.7 -m "whale_craft 0.1.7"
-   git push origin v0.1.7
+   git tag -a v0.2.0-beta.4 -m "whale_craft 0.2.0-beta.4"
+   git push origin v0.2.0-beta.4
    ```
    **tag 必须与 `package.json` 版本逐字一致**（release.yml 会校验并直接失败）。
 
@@ -39,9 +39,11 @@
 2. 校验 tag == `package.json.version`；
 3. `npm pack` → 解包 → 打 **zip**（不是 .tgz）；
 4. 用 `.notes.cjs` 从 `CHANGELOG.md` 提取 `## [<版本>]` 那一节当 Release 正文（**不用 `--generate-notes`**，不用 diff）；
-5. `gh release create` 挂 zip；
+5. `gh release create` 挂 zip；版本号在构建元数据前含预发布段（如 `-beta.4`、`-rc.1`）时加 `--prerelease --latest=false`，正式版沿用 GitHub 默认判定。工作流与 `scripts/release.workflow.yml` 模板必须一致；
 6. **npm "先探再发"**：探测仓库 secret `NPM_TOKEN` —— 有才发（发布前再查 `npm view <pkg>@<版本>` 防重复，已存在则跳过）；
    **没有就打一条 notice 跳过，工作流照样绿**（2026-09-17 的教训：token 失效让"整条红叉、而发布其实早就成功"）。
+
+GitHub 的预发布标志与 npm dist-tag 独立。目前工作流的 npm 发布沿用默认 `latest`（此前 beta.3 也在该标签）；本机发布默认同样为 `latest`，可用 `--tag next` 改变。仅给 GitHub 加预发布标记不会自动切换 npm 标签。
 
 ## 3. `ci.yml` 行为（push main / dev / PR）
 
