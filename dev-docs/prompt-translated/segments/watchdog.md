@@ -47,6 +47,8 @@ Active Scene and Focus configs are cleared when the game session ends.
 
 Use a qualified registered name to identify an Event or Event Modifier. Use the event's name alone for an Event, such as `message.chat`. For a modifier, append a slash and the modifier name, as in `message.chat/player`.
 
+When passing `config` directly to a tool, edit each modifier using its own `event-name/modifier-name` key. The nested `modifiers` syntax shown below is reserved for saved config files.
+
 ### Saving and Reusing Configs
 
 Export Scene and Focus configs to files to reuse them as memory, or author the files directly. Use `.scene.wcwc.json` for a Scene and `.focus.wcwc.json` for a Focus.
