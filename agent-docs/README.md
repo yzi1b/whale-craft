@@ -40,7 +40,7 @@ DSH（DeepSeek Harness）原生插件：把一台无头 Minecraft 机器人（mi
 | `scripts/` | `publish-npm.mjs`（本机手动发 npm）、`land-workflow-fix.mjs`（工作流文件落地）、`release.workflow.yml`（模板） |
 | `extensions/` | 扩展点：丢一个 `.mjs` 进目录即自动加载（契约见 `extensions/README.md`） |
 | `cordis.patch.yml` | 插件自带的挂载声明（`package.json` → `dsh.bundle.patch`） |
-| `.github/workflows/` | `ci.yml`（三平台矩阵自检 + 打包核对）、`release.yml`（tag → Release → npm 先探再发） |
+| `.github/workflows/` | `ci.yml`（Ubuntu / Windows 的 Node 24 检查，通过后打包核对）、`release.yml`（Node 24；tag → Release → npm 先探再发）、`hol-plugin-scanner.yml`（独立安全扫描） |
 | `.dev/` | `dev.mjs` 的隔离 DSH_HOME（gitignored；含 `web-instance.json` pidfile） |
 | `logs/` | 自检日志（`selfcheck.log`）等，gitignored |
 

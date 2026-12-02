@@ -105,7 +105,7 @@ npm run dev:stop              # 按 pidfile 停实例
 
 ## 7. 仓库约定
 
-- **ESM**（`"type":"module"`，Node ≥22），只用 `node:` 前缀内置模块；**无构建步骤**（client.js 是手写 bundle）。
+- **ESM**（`"type":"module"`，Node ≥24.9），只用 `node:` 前缀内置模块；发布端有 TS 构建，client.js 是无构建步骤的手写 bundle。
 - **行尾统一 LF**（`.gitattributes`，`text=auto eol=lf`）；二进制扩展名声明 `binary`——自检有按行匹配断言，行尾漂移会红。
 - 文档/注释/提交信息以**中文**为主；用户可见文案即测试断言对象（改动文案要同步改断言）。
 - 提交信息风格：`<版本号>：<一句话>` 或 `修<现象>`（见 git log）；发版 commit 例：`0.1.7：修三个真机问题 + 订正 README / 更新日志`。

@@ -18,11 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        node: ['22', '24']
-        exclude:
-          # Windows 只跑一条：路径/换行这类问题在 node 22 上就会露头，没必要翻倍
-          - os: windows-latest
-            node: '24'
+        node: ['24']
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -42,16 +38,18 @@ jobs:
 
   package:
     name: 打包产物
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - name: 发布前必须全绿
-        run: npm run check
+      # 两平台完整检查已通过；本 job 的新工作区只需生成 dist，再验证实际发布包。
+      - name: 构建发布包
+        run: npm run build
       - name: npm pack
         run: npm pack
       - name: 核对 tarball 该有的都有、不该有的都没有

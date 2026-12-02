@@ -45,8 +45,8 @@
 
 ## 3. `ci.yml` 行为（push main / dev / PR）
 
-- **check 矩阵**：ubuntu（Node 22 / 24）+ windows（Node 22）→ `npm ci` → `typecheck` → `check-core` → `selfcheck` → `build`；
-- **package job**（全绿后）：`npm pack` 核对 tarball —— 必含
+- **check 矩阵**：Ubuntu / Windows 均使用 Node 24（项目最低 Node 24.9），各执行一次 `npm ci` → `typecheck` → `check-core` → `selfcheck` → `build`；
+- **package job**（`needs: check`，两平台全绿后，Node 24）：新工作区只执行 `npm run build`，不重复完整自检；再 `npm pack` 核对 tarball —— 必含
   `package.json/index.js/client.js/selfcheck.mjs/cordis.patch.yml/LICENSE/README.md/tools/check-core.mjs/src/types.ts`；
   **不得**混进 `node_modules/`、`logs/`、`accounts.json`、`config.json`、`.whale-craft`；上传 artifact。
 
@@ -83,7 +83,7 @@ node scripts/publish-npm.mjs --yes --otp 123456 --tag next
 
 1. git 工作树干净（`git status --porcelain` 为空）；
 2. `package.json` 版本在 `CHANGELOG.md` 里有对应节；
-3. `check-core` + `selfcheck` 全绿（`--skip-checks` 可跳）；
+3. `npm run check` 全绿，涵盖类型、语法、自检和构建（`--skip-checks` 只跳检查，仍须构建）；
 4. `npm whoami` 拿得到身份（token 不可用当场停，不会等 publish 才 404）；
 5. 该版本 npm 上**还没发过**（并报当前 latest）；
 6. `npm pack --dry-run` 清单里没有 `logs/`、`accounts.json`、`config.json`、`.whale-craft`；

@@ -8,7 +8,7 @@
  * 它做的事（顺序）：
  *   ① 工作树必须干净（发出去的东西要能对上某个提交）；
  *   ② 版本一致性：package.json 的 version 必须在 CHANGELOG.md 里有一节；
- *   ③ 跑 `tools/check-core.mjs` + `selfcheck.mjs`（除非 --skip-checks）；
+ *   ③ 跑 `npm run check`（类型、语法、自检与构建；--skip-checks 时仅构建）；
  *   ④ `npm whoami` 确认 token 可用（拿不到就停，别等 publish 才 404）；
  *   ⑤ 该版本**必须还没发过**（`npm view <name>@<version>` 查得到就停）；
  *   ⑥ `npm pack --dry-run` 打出清单（顺带核对没混进 logs/账户/配置）；

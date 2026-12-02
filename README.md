@@ -129,15 +129,15 @@ npm run dev:types             # 持续类型检查；另开终端运行 npm run 
 提示词片段去重与压缩补投、preset 自检与重建、**强制停止的四步顺序**、
 依赖面（含"`vec3` 与 `mineflayer` 必须是同一份"这类运行时断言），以及客户端 bundle 的静态检查。
 
-CI 跑的就是这两条（`.github/workflows/ci.yml`）：**ubuntu（Node 22 / 24）+ windows（Node 22）**；
-另有一个「打包产物」job，`npm pack` 之后核对 tarball 里该有的文件都在、且没混进 `node_modules` / 日志 / 账户，
+CI（`.github/workflows/ci.yml`）在 **Ubuntu 和 Windows 上均使用 Node 24**，各跑一次类型检查、语法检查、自检和构建；
+「打包产物」job 等两平台检查通过后，用 Node 24 构建并执行 `npm pack`，不重复完整自检，再核对 tarball 里该有的文件都在、且没混进 `node_modules` / 日志 / 账户，
 再跑一遍 **干净环境回归**（pack → 独立目录 `npm install` → `import('whale_craft')` 必须成功 ——
 本机 link 安装永远测不出「宿主包解析不到」，只有干净安装复现得了用户环境，见 issue #5）。
 
 发布走 tag（`.github/workflows/release.yml`）：`git tag v0.1.7 && git push origin v0.1.7` →
-先跑上面两条 + 校验 tag 与 `package.json` 版本一致，再 `npm pack` 并把 zip 挂到 GitHub Release
+使用 Node 24 跑 `npm run check` + 校验 tag 与 `package.json` 版本一致，再 `npm pack` 并把 zip 挂到 GitHub Release
 （正文取 `CHANGELOG.md` 里本版本那一节），最后**发 npm**（用仓库 secret `NPM_TOKEN`）。
-`npm publish` 前还会自动跑一遍上面两条（`prepublishOnly`）—— **坏树发不出去**。
+发版工作流和本机发布脚本已先检查，再用 `npm publish --ignore-scripts` 避免重复；直接运行 `npm publish` 时由 `prepublishOnly` 执行完整检查。
 
 - 🔴 **npm 那步是"先探再发"**：仓库里配了 `NPM_TOKEN` 才发；**没配就明确跳过**（只发 Release，工作流照样绿）。
   加 secret 的位置：仓库 **Settings → Secrets and variables → Actions → New repository secret**，
@@ -319,17 +319,16 @@ version notes, preset self-check and rebuild, **the four-step stop sequence**, t
 (including runtime assertions like "`vec3` and `mineflayer` must be the same copy"), and a static
 check of the client bundle.
 
-CI runs exactly these two (`.github/workflows/ci.yml`): **ubuntu (Node 22 / 24) + windows (Node 22)**;
-a separate "package" job runs `npm pack` and checks the tarball has the files it should and no
+CI (`.github/workflows/ci.yml`) uses **Node 24 on both Ubuntu and Windows**, running type checks, syntax checks, self-checks, and a build once per platform.
+The "package" job waits for both platforms to pass, builds with Node 24 without repeating the full checks, then runs `npm pack` and checks the tarball has the files it should and no
 `node_modules` / logs / accounts, then runs the clean-env regression (pack → install in a separate
 directory → `import('whale_craft')` must succeed — a local link install can never catch "host packages
 not resolvable"; only a clean install reproduces the user's environment, see issue #5).
 
 Releases go through a tag (`.github/workflows/release.yml`): `git tag v0.1.7 && git push origin v0.1.7`
-→ run the two checks above + verify the tag matches the `package.json` version, then `npm pack` and
+→ run `npm run check` with Node 24 + verify the tag matches the `package.json` version, then `npm pack` and
 attach the zip to the GitHub Release (the body is taken from that version's section in `CHANGELOG.md`),
-and finally publish to npm (using the repo secret `NPM_TOKEN`). `npm publish` also runs the two checks
-first (`prepublishOnly`) — **a broken tree cannot be published**.
+and finally publish to npm (using the repo secret `NPM_TOKEN`). The release workflow and local publishing script check first, then use `npm publish --ignore-scripts` to avoid duplicate checks. A direct `npm publish` runs the full checks through `prepublishOnly`.
 
 - 🔴 The npm step "checks before publishing": it only publishes when the repo has `NPM_TOKEN`; **if not,
   it skips explicitly** (Release only, the workflow still goes green). Add the secret at
