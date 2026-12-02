@@ -10,6 +10,9 @@
 改完由 `@deepseek-ai/dsh-client-hmr` 热换，**不需要**重启实例，刷新页面即可）。
 它做几件事：会话状态条 / 游戏会话停止、**「设置」与「连接到MC」两个模态框**、以及往宿主插槽注册入口。
 
+DSH 从宿主入口 `dist/index.js` 向上查找包清单，再从根清单的 `exports["./client"]` 定位 `client.js`。
+构建不要复制 `package.json` 到 `dist/`，否则宿主会查找不存在的 `dist/client.js`，所有插槽入口都无法注册。
+
 ## 插槽扩展点清单
 
 | 插槽 | kind | 作用域 | 入口 | 何时出现 |
@@ -177,4 +180,4 @@ npm run dev:web               # 隔离调试实例；改 client.js 只需刷新�
 
 状态条使用宿主 `interactive-bg-hover` 作为轻量层次背景，不使用深色模式下偏亮的 `bg-overlay` 或浮层阴影。停止区占满状态条高度并固定为 `28×28`，外层右 padding 为零；左侧边框作为分隔线，停止图形在分隔线和右边界之间居中。专用 hover 覆盖通用 danger 按钮的实心红底，只保留轻微红色底。
 
-右侧停止按钮为实心正方形，tooltip 和无障碍名称均为「停止」。调用 `POST /api/mc/stop`，由后端直接调用 `closeGameSession`，使用 `user-stop` 类型关闭游戏会话并立即 `steer` 结束提示词；不得调用宿主 LLM cancel。成功后立即切回连接入口，失败弹错并保留状态条。用户可见约定见 [状态条设计](../dev-docs/ui/game-session-status.md)。
+右侧停止按钮为实心正方形，tooltip 和无障碍名称均为「停止」。调用 `POST /api/mc/stop`，由后端直接调用 `closeGameSession`，使用 `user-stop` 类型关闭游戏会话并立即 `steer` 结束提示词；不得调用宿主 LLM cancel。成功后立即切回连接入口，并丢弃停止成功前已发出的轮询结果，避免状态条被旧响应重新挂载。失败弹错并保留状态条。用户可见约定见 [状态条设计](../dev-docs/ui/game-session-status.md)。

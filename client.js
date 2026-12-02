@@ -542,23 +542,35 @@ select[data-wc-in]{appearance:none;padding-right:22px;
     /** 轮询本会话的 MC 状态；不在游戏里就不渲染 */
     function useMcStatus(sessionId) {
       const [state, setState] = React.useState(null)
+      const issued = React.useRef(0)
+      const applied = React.useRef(0)
       React.useEffect(() => {
         setState(null)
         if (!sessionId) return undefined
         let alive = true
         const tick = () => {
+          const request = ++issued.current
           fetch(apiUrl('/api/mc/status?sessionId=' + encodeURIComponent(sessionId)), {
             headers: { accept: 'application/json' },
           })
             .then((r) => (r.ok ? r.json() : null))
-            .then((j) => { if (alive) setState(j) })
-            .catch(() => { if (alive) setState(null) })
+            .catch(() => null)
+            .then((j) => {
+              if (!alive || request <= applied.current) return
+              applied.current = request
+              setState(j)
+            })
         }
         tick()
         const timer = setInterval(tick, 3000)
         return () => { alive = false; clearInterval(timer) }
       }, [sessionId])
-      return [state, setState]
+      const clearStatus = () => {
+        // 停止成功时，之前已发出的轮询可能还在路上。
+        applied.current = issued.current
+        setState(null)
+      }
+      return [state?.sessionId === sessionId ? state : null, clearStatus]
     }
 
     /**
@@ -825,11 +837,11 @@ select[data-wc-in]{appearance:none;padding-right:22px;
       const sid = props?.sessionId ?? props?.session?.id ?? null
       const show = useMcSettingsGate(props, false)
       // 只在"要显示"时才轮询状态（非 MC 会话别白轮询）
-      const [st, setStatus] = useMcStatus(show ? sid : null)
+      const [st, clearStatus] = useMcStatus(show ? sid : null)
       const [open, setOpen] = React.useState(false)
       if (!show) return null
       if (st?.gameSessionId) return React.createElement(McStatusBar, {
-        sessionId: sid, state: st, onStopped: () => setStatus({ ok: true, active: false }),
+        sessionId: sid, state: st, onStopped: clearStatus,
       })
       return React.createElement(
         React.Fragment,

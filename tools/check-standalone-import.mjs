@@ -11,7 +11,7 @@
  * ============================================================================
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,6 +41,14 @@ try {
   // 2) 干净目录安装：--omit=optional 不装 sharp（专测最小安装；两个 optional peer 本来就不会被装）
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'standalone-repro', private: true, type: 'module' }))
   runNpm(['install', `./${tgz}`, '--omit=optional', '--no-audit', '--no-fund'])
+
+  // 宿主从 JS 入口向上找包清单；dist/package.json 会遮住根清单的客户端路径。
+  const installed = join(dir, 'node_modules', 'whale_craft')
+  const manifest = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))
+  const entryDir = dirname(join(installed, manifest.exports['.']))
+  if (existsSync(join(entryDir, 'package.json')) || !existsSync(join(installed, manifest.exports['./client']))) {
+    throw new Error('发布入口必须沿用根包清单，且客户端导出必须能定位到发布包内的文件')
+  }
 
   // 3) 只做 import（不启动 DSH）；Config 允许缺（宿主 schemastery 不可用时按设计不导出）
   detail = execFileSync(process.execPath, ['-e', `

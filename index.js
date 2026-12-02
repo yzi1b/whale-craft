@@ -60,7 +60,10 @@ export const inject = ['webServer', 'tools', 'profileContext', 'agentPresets']
 
 /** 插件版本（`mc_capabilities` 会报给 Master；读不到就 unknown） */
 const PLUGIN_VERSION = (() => {
-  try { return JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version ?? 'unknown' } catch { return 'unknown' }
+  try {
+    const manifest = new URL(import.meta.resolve('whale_craft/package.json'))
+    return JSON.parse(readFileSync(manifest, 'utf8')).version ?? 'unknown'
+  } catch { return 'unknown' }
 })()
 
 /** 默认出图目录（`<工作区>/.whale-craft/.out/`）：不对外，回复里用工作区相对路径即可内嵌显示。 */

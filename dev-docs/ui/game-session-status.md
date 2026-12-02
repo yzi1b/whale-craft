@@ -12,4 +12,4 @@
 
 状态条背景只比宿主 UI 背景略有层次，深色模式下不得使用偏亮浮层。停止区固定为 `28×28` 正方形并占满状态条高度，图形在分隔线与右边界之间严格居中；hover 仅使用轻微红色底，不得整块高亮成实心红色。
 
-状态来源为 `/api/mc/status` 的 `gameSessionId`、`online`、`reconnecting` 和 `connection`，每三秒更新；成功停止后立即切回连接按钮。
+状态来源为当前会话的 `/api/mc/status` 中的 `gameSessionId`、`online`、`reconnecting` 和 `connection`，每三秒更新。成功停止后立即切回连接按钮，停止成功前发出的轮询即使迟到也不会恢复旧状态条。

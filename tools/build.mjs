@@ -1,6 +1,6 @@
 // 发布构建：保留源码目录结构，将根入口、TS 与旧 MJS 一并发射到 dist/。
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -12,9 +12,7 @@ const tsc = join(root, 'node_modules', 'typescript', 'bin', 'tsc')
 if (existsSync(dist)) rmSync(dist, { recursive: true, force: true })
 execFileSync(process.execPath, [tsc, '--project', join(root, 'tsconfig.build.json')], { cwd: root, stdio: 'inherit' })
 
-// 发布入口位于 dist/，保留与源码入口相同的相对目录结构；版本读取也应落在构建树内。
-mkdirSync(dist, { recursive: true })
-copyFileSync(join(root, 'package.json'), join(dist, 'package.json'))
+// DSH 从发布入口向上找包清单来定位客户端；dist/ 必须沿用根目录的 package.json。
 const promptPath = join('dev-docs', 'prompt-translated', 'segments')
 cpSync(join(root, promptPath), join(dist, promptPath), { recursive: true })
 
