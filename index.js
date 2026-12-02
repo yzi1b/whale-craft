@@ -38,8 +38,7 @@ import { PluginConfig, DEFAULT_CONFIG, resolveStateDir } from './src/config.mjs'
 import { renderFetchText, WEB_FETCH_MAX_OUTPUT_CHARS } from './src/webfetch.mjs'
 import { fetchUrl, decodeBodyText, contentTypeAllowed, WEB_IMAGE_FORMATS } from './src/webget.mjs'
 import { AccountStore, parseAuthlibCard, normalizeServerUrl, dashUuid } from './src/accounts.mjs'
-import { DEFAULT_AGENTS_MD, agentsMdPath, legacyAgentsMdPath, migrateLegacyAgentsMd, readAgentsMd, writeAgentsMd, resetAgentsMd, syncRulesVersion } from './src/agentsmd.mjs'
-import { wsConfigPath, isWsConfigData, migrate as migrateWorkspaceConfig, values as workspaceConfigValues, patch as patchWorkspaceConfig, readRulesVersion } from './src/wsconfig.mjs'
+import { wsConfigPath, isWsConfigData, migrate as migrateWorkspaceConfig, values as workspaceConfigValues } from './src/wsconfig.mjs'
 import { PROTECTED_FILES, isProtectedPathArg, WRITE_FILE_TOOLS, rejectionText, CREDENTIAL_PATH_RE, SECRETS_DIR_RE } from './src/protected.mjs'
 import { resolveTarget, expand as expandFsPaths, copyEntry, moveEntry, removeEntry, makeDir, forbiddenReason, rootReason, pathExists, isDir, hasStar, hasTrailingSep, samePath, isInside, ensureParentDir } from './src/fsops.mjs'
 import { encodePng } from './src/png.mjs'
@@ -453,7 +452,7 @@ export function apply(ctx, rawConfig) {
     if (!store) {
       migrateWorkspaceState(cwd)
       // 🔴 `create:false`：**读**记忆不该顺手把 `.whale-craft/` 建出来。
-      //    建目录/建行事准则（RULES.md）只发生在"首次发起 MC 模式会话"与"点开 MC设置"这两个时机
+      //    记忆目录由 MC 模式会话初始化。
       //    （用户 2026-09-16 定），由 `ensureMemoryRoot` 显式做。
       store = new MemoryStore(root, { create: false })
       memoryCache.set(root, store)
@@ -461,9 +460,8 @@ export function apply(ctx, rawConfig) {
     return store
   }
 
-  /** 按工作区的配置（`<记忆根>/config.json`，src/wsconfig.mjs）：读值 / 改三个提示词开关（无工作区 → 空/不写） */
+  /** 读取工作区规则配置。 */
   const wsCfgValues = (cwd) => (cwd ? workspaceConfigValues(memoryRootFor(cwd)) : {})
-  const wsCfgPatch = (cwd, partial) => { if (cwd) patchWorkspaceConfig(memoryRootFor(cwd), partial) }
 
   const pluginConfig = new PluginConfig(stateDir)
   /** 这个会话的工作区根（mc_kit_image / 地图落盘用）；拿不到就给个兜底目录 */
@@ -714,27 +712,14 @@ export function apply(ctx, rawConfig) {
   let authProbe = null
   const probeBot = () => (authProbe ??= new McBot({ instanceId: 'auth-probe', lockDir: stateDir }))
 
-  /**
-   * 设置页要的那几项配置（集中一处，GET/PATCH 共用）。
-   * 全局键来自 PluginConfig（`$DSH_HOME/whale_craft/config.json`）；
-   * 三个提示词开关是**按工作区**的（`<记忆根>/config.json`，src/wsconfig.mjs）。
-   *
-   * 🔴 `cwd` 可为 **null**（从插件菜单等"无会话/无工作区"入口打开设置时）：
-   *    此时只回全局键，工作区键一律 `null`。`memoryRootFor(null)` 返回 `null`（不再有兜底目录），
-   *    `wsCfgValues(null)` 返回 `{}`——所以即便漏了判断也不会误读写某个"假工作区"。
-   */
+  /** 设置接口返回全局配置，以及用于标题栏的工作区名称。 */
   const configView = (cwd) => {
     const hasWorkspace = Boolean(cwd)
-    const ws = hasWorkspace ? wsCfgValues(cwd) : null
     return {
       hasWorkspace,
       workspaceName: hasWorkspace ? workspaceTitleOfCwd(cwd) : null,
       commandWhitelist: pluginConfig.get('commandWhitelist'),
       allowAllCommands: pluginConfig.get('allowAllCommands'),
-      injectWhaleCraftAgentsMd: ws ? ws.injectWhaleCraftAgentsMd : null,
-      injectWorkspaceAgentsMd: ws ? ws.injectWorkspaceAgentsMd : null,
-      // 「提示词」页的「随版本更新」（默认开；按工作区）
-      rulesFollowVersion: ws ? ws.rulesFollowVersion !== false : null,
       // 「MC设置 → 调试」页的「开放助手调试工具」开关（工作区无关）
       exposeDebugTools: pluginConfig.exposeDebugTools,
       // 「MC设置 → 联网搜索」页的「允许联网搜索」开关（工作区无关；默认开）
@@ -754,7 +739,6 @@ export function apply(ctx, rawConfig) {
       // 其中哪些是 **MC+ 变体**（前端显示「MC+模式」标签用；显示名仍以宿主 preset 的 name 为准）
       mcPlusPresets: pluginConfig.mcPlusPresets,
       configFile: pluginConfig.file,
-      workspaceConfigFile: hasWorkspace ? wsConfigPath(memoryRootFor(cwd)) : null,
     }
   }
 
@@ -803,14 +787,13 @@ export function apply(ctx, rawConfig) {
     const body = req.method === 'GET' ? {} : await readJsonBody(req)
 
     /* 前端**门控**要的那份名单（哪些 preset 算 MC 模式）：极小、只读、不需要 sessionId / 工作区。
-     * 绝不能挂在 `settingsGate` 后面 —— 否则浏览器拿不到名单就静默退回兜底值，
-     * 按钮显示与否会和服务端口径不一致（2026-09-16 自查出来的自伤）。 */
+     * 浏览器进入会话之前就需要这份名单，以便按服务端口径显示按钮。 */
     if (path === '/api/mc/presets' && req.method === 'GET') {
       return ok({ mcModePresets: pluginConfig.mcModePresets })
     }
 
     /* ── 「连接到MC」弹窗（2026-10-04）：服务器地址历史 + 局域网探测 ──────────────
-     * 都**不需要工作区**（历史是全局的；探测是纯网络动作），所以不走 settingsGate。 */
+     * 历史和探测均为全局操作。 */
     if (path === '/api/mc/servers' && req.method === 'GET') {
       return ok({ servers: serverHistory.list() })
     }
@@ -836,51 +819,18 @@ export function apply(ctx, rawConfig) {
      *   · 优先按 sessionId 找会话的工作区；
      *   · 新对话页那个会话可能**还没落盘**（客户端已经选好工作区了）→ 允许客户端直接报 `cwd`；
      *   · 都没有 → `null`（"无工作区"模式：从插件菜单等入口打开设置时）。
-     * 🔴 建档（`ensureMemoryRootForCwd`）**不**在这里做 —— 只有真拿到工作区的请求才该建。
      */
     const resolveWorkspaceCwd = async (sessionId, cwdHint) => {
       const sid = String(sessionId ?? '').trim()
-      let cwd = sid ? await workspaceOfSession(sid) : null
-      let from = cwd ? 'session' : null
-      if (!cwd) {
-        cwd = usableWorkspace(cwdHint)
-        if (cwd) from = 'client'
-      }
-      return cwd ? { cwd, from } : null
+      const cwd = sid ? await workspaceOfSession(sid) : null
+      return cwd ?? usableWorkspace(cwdHint)
     }
-    /**
-     * 「MC设置」这组接口的**工作区闸门**（用户 2026-09-16）：没有工作区 → 拒绝（400），
-     * 不猜、也不落到 `$DSH_HOME` 兜底目录。顺带承担"**点开 MC设置**"这个时机：
-     * 把该工作区的 `.whale-craft/`（README.md / RULES.md）备好。
-     * （"无工作区也能用"的接口改用下面的 `cwdOf`，不走这里。）
-     */
-    const settingsGate = async (sessionId, cwdHint) => {
-      const r = await resolveWorkspaceCwd(sessionId, cwdHint)
-      if (!r) {
-        const sid = String(sessionId ?? '').trim()
-        return {
-          ok: false,
-          error: sid
-            ? '这个会话**没有选中工作区**，「MC设置」不可用：请先在会话里选定一个工作区（记忆与提示词都放在那里）。'
-            : '缺少 sessionId：这组接口只在某个会话里可用（要用它的工作区放记忆与提示词）；新对话页请先选好工作区。',
-        }
-      }
-      ensureMemoryRootForCwd(r.cwd)
-      return { ok: true, cwd: r.cwd, from: r.from }
-    }
-    const gateOf = (b) => settingsGate(
-      url.searchParams.get('sessionId') ?? b?.sessionId,
-      url.searchParams.get('cwd') ?? b?.cwd,
-    )
-    /** 可空版：解析工作区，拿不到就 `null`（给"无工作区也能用"的接口；**不建档**）。 */
     const cwdOf = (b) => resolveWorkspaceCwd(
       url.searchParams.get('sessionId') ?? b?.sessionId,
       url.searchParams.get('cwd') ?? b?.cwd,
-    ).then((r) => (r ? r.cwd : null))
+    )
 
-    /* 账户 / 认证服务器是**全局**数据（`$DSH_HOME/whale_craft/accounts.json` + 凭据库），
-     * 不绑工作区：从插件菜单等"无工作区"入口打开设置也要能增删账户 —— 所以这组**不走 settingsGate**。
-     * （顺带"点开设置即建档 .whale-craft"的副作用改由 config GET 承担，见下。） */
+    /* 账户与认证服务器使用全局账户文件和凭据库。 */
     if (path === '/api/mc/accounts' && req.method === 'GET') {
       return ok({
         defaultAccount: accounts.resolve()?.innerID ?? null,
@@ -945,17 +895,11 @@ export function apply(ctx, rawConfig) {
     if (path === '/api/mc/authservers' && req.method === 'DELETE') {
       return ok(accounts.removeAuthServer(String(body.id ?? '')))
     }
-    /* `/api/mc/config` **可无工作区**（全局键照常，工作区键为 null）。
-     * 顺带承担"点开 MC设置即建档 .whale-craft"这个时机 —— 但**只在该请求真有工作区时**。 */
     if (path === '/api/mc/config' && req.method === 'GET') {
-      const cwd = await cwdOf(null)
-      if (cwd) ensureMemoryRootForCwd(cwd)
-      return ok(configView(cwd))
+      return ok(configView(await cwdOf(null)))
     }
     if (path === '/api/mc/config' && req.method === 'PATCH') {
       const cwd = await cwdOf(body)
-      if (cwd) ensureMemoryRootForCwd(cwd)
-      // 全局键 → PluginConfig（**无条件**）；三个提示词开关 → **本工作区**的 config.json（有工作区才写）
       for (const k of ['commandWhitelist', 'allowAllCommands', 'exposeDebugTools', 'allowWebSearch', 'webFetchEnabled', 'webFetchDomains', 'allowAllFetchDomains', 'webFetchAllowHtml', 'webFetchAllowText', 'webFetchAllowImage']) {
         if (body[k] !== undefined) pluginConfig.set(k, body[k])
       }
@@ -964,72 +908,9 @@ export function apply(ctx, rawConfig) {
       if (body.exposeDebugTools !== undefined || body.allowWebSearch !== undefined || body.webFetchEnabled !== undefined) {
         try { refreshMcPolicy() } catch (e) { logLine(`可见性开关变更后重算工具策略失败：${e?.message ?? e}`) }
       }
-      const wsPatch = {}
-      for (const k of ['injectWhaleCraftAgentsMd', 'injectWorkspaceAgentsMd', 'rulesFollowVersion']) {
-        if (body[k] !== undefined) wsPatch[k] = body[k]
-      }
-      if (cwd && Object.keys(wsPatch).length) wsCfgPatch(cwd, wsPatch)
       return ok(configView(cwd))
     }
 
-    /* ── 提示词（「MC设置 → 提示词」页 = `.whale-craft/RULES.md`）：读 / 存 / 恢复默认 ──
-     * 🔴 它是**按会话工作区**的（`<工作区>/.whale-craft/RULES.md`）。
-     *   · GET  **可无工作区** —— 无则**只读**返回内置默认提示词（前端展示用，不建档）；
-     *   · PUT/DELETE **必须有工作区**（写入没地方放）。
-     * 有工作区则顺带把文件备好（点开设置即建）。 */
-    if (path === '/api/mc/agents-md') {
-      const sessionId = String(body.sessionId ?? url?.searchParams?.get('sessionId') ?? '')
-      if (req.method === 'GET') {
-        const cwd = await cwdOf(null)
-        if (!cwd) {
-          return ok({
-            text: DEFAULT_AGENTS_MD,
-            source: 'default',
-            path: null,
-            isDefault: true,
-            defaultText: DEFAULT_AGENTS_MD,
-            followVersion: false,
-            rulesVersion: null,
-            pluginVersion: PLUGIN_VERSION,
-            workspacePath: null,
-            workspaceExists: false,
-            rulesExists: false,
-            injection: null,
-            hasWorkspace: false,
-            readOnly: true,
-          })
-        }
-        ensureMemoryRootForCwd(cwd)
-        const promptDir = memoryRootFor(cwd)
-        const wsPath = join(workspaceRootFor(safeAgentById(sessionId)), 'AGENTS.md')
-        const cur = readAgentsMd(promptDir)
-        return ok({
-          text: cur.text,
-          source: cur.source,
-          path: cur.path,
-          isDefault: cur.source === 'default',
-          defaultText: DEFAULT_AGENTS_MD,
-          // 「随版本更新」：开关 + 当前内容对应的版本 —— 都来自本工作区的 config.json（src/wsconfig.mjs）
-          followVersion: wsCfgValues(cwd).rulesFollowVersion !== false,
-          rulesVersion: readRulesVersion(promptDir),
-          pluginVersion: PLUGIN_VERSION,
-          workspacePath: wsPath,
-          workspaceExists: existsSync(wsPath),
-          // 本提示词那个文件（RULES.md）在不在 —— 前端据此给名字加"缺失"样式
-          rulesExists: existsSync(cur.path),
-          // 工作区规则文件的投递状态。
-          injection: promptInjectionStatus(safeAgentById(sessionId)),
-          hasWorkspace: true,
-          readOnly: false,
-        })
-      }
-      // PUT / DELETE：写入必须有工作区（顺带建档）
-      const gate = await gateOf(body)
-      if (!gate.ok) return sendJson(res, 400, { ok: false, error: gate.error })
-      const promptDir = memoryRootFor(gate.cwd)
-      if (req.method === 'PUT') return ok({ ...writeAgentsMd(promptDir, body.text), source: 'custom' })
-      if (req.method === 'DELETE') return ok({ ...resetAgentsMd(promptDir), source: 'default' })
-    }
     throw new Error(`未知的设置接口：${req.method} ${path}`)
   }
 
@@ -1207,7 +1088,6 @@ export function apply(ctx, rawConfig) {
         try {
           const cwd = workspaceOf(agent)
           const root = cwd ? memoryRootFor(cwd) : null
-          const cur = root ? readAgentsMd(root) : { path: null, source: null, text: '' }
           const sent = sentNoticeRels(agent)
           diag = {
             reason,
@@ -1215,11 +1095,9 @@ export function apply(ctx, rawConfig) {
             presetId: (agent && lastPresetSeen.get(agent)) ?? null,
             agentFound: Boolean(agent),
             memoryRoot: root,
-            agentsMd: { path: cur.path, exists: cur.path ? existsSync(cur.path) : false, source: cur.source, bytes: Buffer.byteLength(cur.text) },
             // **实际投出去的**插件提示行（不是"我们打算投"）：投递是唯一通道，这里就是判据
             notices: sent,
             segments: {
-              'agents-md': sent.includes('.whale-craft/RULES.md') ? cur.text.length : 0,
               'workspace-agents-md': sent.includes('AGENTS.md') ? 1 : 0,
             },
           }
@@ -1288,12 +1166,12 @@ export function apply(ctx, rawConfig) {
       return sendJson(res, 200, out)
     }
 
-    /* ── 「MC设置」模态框用的接口（门控名单 / 账户 / 认证服务器 / 白名单 / 提示词 / 服务器历史与探测）──
+    /* ── 「MC设置」及连接弹窗的接口 ──
      * 🔴 2026-09-17 隔离实例实测抓到的**真 bug**：`/api/mc/presets` 一直没进这个分派名单
      *    （它只在 `handleSettingsApi` 里判过），于是真机上它一律 404 —— 前端只能靠
      *    `MC_PRESETS_FALLBACK` 兜底，名单一旦和默认值不同就悄悄失灵。谁再加接口，**记得也加这里**。 */
     if (path.startsWith('/api/mc/accounts') || path.startsWith('/api/mc/authservers')
-      || path.startsWith('/api/mc/agents-md') || path === '/api/mc/config'
+      || path === '/api/mc/config'
       || path === '/api/mc/presets'
       || path === '/api/mc/servers' || path === '/api/mc/lan') {
       try {
@@ -2016,8 +1894,6 @@ export function apply(ctx, rawConfig) {
           mcPlusPresets: pluginConfig.mcPlusPresets,
         },
         prompt: {
-          agentsMd: (() => { const r = memoryRootFor(workspaceOf(exec?.agent)); return workspacePath(r ? agentsMdPath(r) : null) })(),
-          injectWhaleCraftAgentsMd: wsCfgValues(workspaceOf(exec?.agent)).injectWhaleCraftAgentsMd,
           injectWorkspaceAgentsMd: wsCfgValues(workspaceOf(exec?.agent)).injectWorkspaceAgentsMd,
         },
       }
@@ -2662,7 +2538,7 @@ export function apply(ctx, rawConfig) {
    *    · `overwrite=false` 默认：目标已存在 → 报错；`true` 才覆盖；
    *    · 沙箱按模式：**MC 模式**只能碰 `.whale-craft/`（与宿主文件工具同一把锁）；
    *      **MC+ 模式**放工作区；相对路径一律以**工作区根**为基准；根目录本身不能被移动/删除选中；
-   *    · 受保护文件（RULES.md/AGENTS.md/config.json）与凭据路径**不可删改**。
+   *    · 受保护文件（AGENTS.md/config.json）与凭据路径**不可删改**。
    * 🔴 **失败在动手前停止**：先把每件事算成 plan 做完全部预检，全过才执行（零副作用）；
    *    错误一律中文（src/fsops.mjs 把系统错误码译成人话，不透出 Node/Windows 本地化原文）。
    * 两个执行点各自拦一道：工具态（src/fsops.mjs，权威）+ guard（第二道锁）。
@@ -2908,7 +2784,7 @@ export function apply(ctx, rawConfig) {
    * 随后又要求**去掉 README 索引的自动注入**。现在长期记忆完全交给 agent 自己：
    * 用宿主文件工具（read/write/edit/glob/grep/read_image）直接读写工作区 `.whale-craft/`。
    * 只保留**目录约定本身**：固定 `<工作区>/.whale-craft/`、`README.md` 作为人工维护的索引
-   * （agent 按 RULES.md 的指示自行阅读/维护）——插件**不再**往上下文里注入它。
+   * 助理按内置记忆片段的指引自行阅读和维护索引。
    * ⚠️ 已知缺口：宿主暂无删文件工具、也无二进制 `put`（等宿主补，插件不另造）。
    * ------------------------------------------------------------------------ */
 
@@ -2932,32 +2808,11 @@ export function apply(ctx, rawConfig) {
    * （见上一段）。行事准则 / 版本提示等现在都走 `reconcileNotices()` 的插件提示行。 */
 
   /**
-   * 行事准则文件缺了就补一份默认。
-   * 用户 2026-09-16："启动对话时设置要求注入、但找不到文件" → **注入默认 + 重建文件**（自愈）。
-   * @returns {boolean} 是否刚建出来（调用方据此打一行日志）
-   */
-  const ensureAgentsMdFile = (dir) => {
-    const p = agentsMdPath(dir)
-    try {
-      // 先把老名字（`.whale-craft/AGENTS.md`）迁走 —— 只要那个文件名还在，宿主就会把它
-      // 当"工作区指令"注入任何碰过本目录的会话（含非 MC 会话），而我们的开关关不掉它。
-      const mig = migrateLegacyAgentsMd(dir)
-      if (mig.migrated) logLine(`行事准则已改名迁移：${legacyAgentsMdPath(dir)} → ${p}（老文件备份为 ${mig.backup}）`)
-      else if (mig.reason) logLine(`行事准则迁移失败（不影响使用）：${mig.reason}`)
-      if (existsSync(p)) return false
-      if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
-      writeFileSync(p, DEFAULT_AGENTS_MD, 'utf8')
-      return true
-    } catch (e) { logLine(`重建行事准则失败（${p}）：${e.message}`); return false }
-  }
-
-  /**
    * **把提示词当"插件提示"投递**（学宿主的做法，**绝不冒充用户发言**）。
    *
-   * 投两到三条（各一条插件提示行）：
+   * 按顺序投递：
    *    ① `<工作区>/AGENTS.md`（开关 `injectWorkspaceAgentsMd`）—— 用户要求先投它
-   *    ② 用户自定义 `<工作区>/.whale-craft/RULES.md`（开关 `injectWhaleCraftAgentsMd`）
-   *    ③ 内置提示词片段（无开关；见 src/prompt-segments.ts）
+   *    ② 内置提示词片段（见 src/prompt-segments.ts）
    *
    * 🔴 为什么走这条路：宿主注入工作区 `AGENTS.md` **不用 systemPrompt** ——
    *    `packages/context/agent-instructions` 把一条消息放进 `agent.inbox.nextStep`
@@ -2965,8 +2820,7 @@ export function apply(ctx, rawConfig) {
    *    `includeRuntimeContext:false` 压不到它）；② **看得见**（对话里一行折叠提示）。
    *
    * 用户 2026-09-16 的要求（照做，**不多做**）：
-   *    · **不加新开关** —— 就用设置里那两个：`injectWhaleCraftAgentsMd` / `injectWorkspaceAgentsMd`；
-   *    · 两个都开时**先投工作区的，再投我们自己的**；
+   *    · `injectWorkspaceAgentsMd` 控制工作区 AGENTS.md；
    *    · 每条都要让人**和 AI**一眼看出是哪个文件：折叠标题与正文首行都带**相对路径**
    *      （`AGENTS.md` 与 `.whale-craft/AGENTS.md` 是两回事）；
    *    · `source` 写死 `{kind:'plugin:whale_craft', form:'notice'}`（v4 规范值）→ 插件提示行，不归到用户头上；
@@ -3016,7 +2870,7 @@ export function apply(ctx, rawConfig) {
   const noticeRelOf = (m) => {
     try {
       const text = (m?.content ?? []).map((c) => c?.text ?? '').join('')
-      const m2 = /^Instructions from:\s*(\S+)/m.exec(text)
+      const m2 = /^Instructions from:[ \t]*(\S+)/.exec(text)
       return m2 ? m2[1] : null
     } catch { return null }
   }
@@ -3048,9 +2902,9 @@ export function apply(ctx, rawConfig) {
       for (const ev of events.slice(from)) {
         if (ev?.type !== 'user/message') continue
         const m = ev.data
-        if (!isOurInstructionNotice(m)) continue
-        const text = (m.content ?? []).map((c) => c?.text ?? '').join('')
-        for (const rel of rels) if (rel && text.includes(rel)) out.add(rel)
+        if (!isOurNotice(m)) continue
+        const rel = noticeRelOf(m)
+        if (rels.includes(rel)) out.add(rel)
       }
     } catch { /* 读不到日志就只信台账 */ }
     return out
@@ -3135,7 +2989,7 @@ export function apply(ctx, rawConfig) {
     // 注：消息构造由 `src/user-message.mjs` 保证 —— 宿主实现拿不到就用自带等价实现，
     //     所以这里**不再有"静默失败"的死角**。
 
-    // 顺序：**先工作区，再我们自己的**（用户指定）。两个开关都是**本工作区**的（src/wsconfig.mjs）。
+    // 工作区 AGENTS.md 按工作区配置投递。
     const wsSwitches = wsCfgValues(cwd)
     const items = []
     if (wsSwitches.injectWorkspaceAgentsMd === true) {
@@ -3144,16 +2998,6 @@ export function apply(ctx, rawConfig) {
         const t = existsSync(p) ? readFileSync(p, 'utf8').trim() : ''
         if (t) items.push({ rel: 'AGENTS.md', title: '提示词注入：AGENTS.md', text: t })
       } catch { /* 读不到就当没有 */ }
-    }
-    if (wsSwitches.injectWhaleCraftAgentsMd === true) {
-      const root = memoryRootFor(cwd)
-      ensureAgentsMdFile(root)
-      const cur = readAgentsMd(root)
-      if (cur.source === 'custom') items.push({
-        rel: '.whale-craft/RULES.md',
-        title: '提示词注入：.whale-craft/RULES.md',
-        text: cur.text.trim(),
-      })
     }
     if (!items.length) return { delivered: false, todo: [], queued: 0, reason: 'no-items' }
 
@@ -3252,18 +3096,12 @@ export function apply(ctx, rawConfig) {
   const sentNoticeRels = (agent) => {
     if (!agent) return []
     const out = new Set(ledgerOf(agent).rel)
-    for (const rel of deliveredRelsFor(agent, noticeRelCandidates())) out.add(rel)
+    for (const rel of deliveredRelsFor(agent, ['AGENTS.md'])) out.add(rel)
     return [...out]
   }
 
-  /** 所有可能被投递的文件名（回读日志时用来匹配） */
-  const noticeRelCandidates = () => [
-    'AGENTS.md',
-    '.whale-craft/RULES.md',
-  ]
-
   /**
-   * **提示词注入状态**（给 UI / `mc_diag` 看）：每条各自"投出去了没有、为什么没有"。
+   * 工作区规则文件的投递状态，供 `mc_debug_diag` 排查。
    *
    * 2026-09-16 加：用户在真机上反复报"没有任何我们的提示词"，而这件事**极难从外面判断**
    * （是没进 MC 模式？开关关了？文件不在？投递失败？）。与其让人猜，不如把判据摆出来：
@@ -3271,15 +3109,10 @@ export function apply(ctx, rawConfig) {
    */
   const promptInjectionStatus = (agent) => {
     const cwd = workspaceOf(agent)
-    const root = cwd ? memoryRootFor(cwd) : null
     const mcMode = Boolean(agent) && isMcModeAgent(agent)
     const mcPlus = Boolean(agent) && isMcPlusAgent(agent)
     const wsAgents = agent ? join(workspaceRootFor(agent), 'AGENTS.md') : null
-    const cur = root ? readAgentsMd(root) : null
-    const agentsFile = root ? agentsMdPath(root) : null
-    const wsSw = wsCfgValues(cwd)
-    const injectWc = wsSw.injectWhaleCraftAgentsMd === true
-    const injectWs = wsSw.injectWorkspaceAgentsMd === true
+    const injectWs = wsCfgValues(cwd).injectWorkspaceAgentsMd === true
     const wsExists = Boolean(wsAgents) && existsSync(wsAgents)
     const presetId = (agent && lastPresetSeen.get(agent)) ?? null
     const sent = sentNoticeRels(agent)
@@ -3288,28 +3121,21 @@ export function apply(ctx, rawConfig) {
       mcPlus,
       presetId,
       workspace: cwd ?? null,
-      switches: { injectWhaleCraftAgentsMd: injectWc, injectWorkspaceAgentsMd: injectWs },
+      switches: { injectWorkspaceAgentsMd: injectWs },
       files: {
-        agentsMd: agentsFile
-          ? { path: agentsFile, exists: existsSync(agentsFile), source: cur?.source ?? null, bytes: cur ? Buffer.byteLength(cur.text) : 0 }
-          : null,
         workspaceAgentsMd: wsAgents ? { path: wsAgents, exists: wsExists } : null,
       },
       // **实际投出去的文件名**（投递是唯一通道，这就是判据本身）
       notices: sent,
-      // 保留 registered/segments 两个键名（前端与 mc_diag 在用）：现在两者同源 —— 都是"真的投了"
+      // registered 和 segments 都表示实际投递过的规则文件。
       registered: {
-        'agents-md': sent.includes('.whale-craft/RULES.md'),
         'workspace-agents-md': sent.includes('AGENTS.md'),
       },
       segments: {
-        'agents-md': sent.includes('.whale-craft/RULES.md'),
         'workspace-agents-md': sent.includes('AGENTS.md'),
       },
       // ⚠️ 这里只留**用户看不出来、又真的影响投递**的原因。
       //    "还没到投递时机 / 开关是关的" 这种**不用提示**（用户 2026-09-18：多余）——
-      //    上面那行 `本会话注入：…` 已经用 ✓/✗ 摆出来了，而"还没发过消息"本来就是一目了然的状态。
-      //    （前端对 `notes.length === 0` 已经不渲染那一行了，所以全空也没关系。）
       notes: [
         ...(agent ? [] : ['拿不到当前会话（没有 agent 上下文）']),
         ...(agent && !cwd ? ['这个会话没有选中工作区 → 提示词没地方放，插件不会投递'] : []),
@@ -3320,11 +3146,9 @@ export function apply(ctx, rawConfig) {
   }
 
   /**
-   * 在**选中工作区**里备好 `.whale-craft/`（缺 README.md / RULES.md 就补默认）。
+   * 在选中的工作区初始化记忆索引和插件配置。
    *
-   * 🔴 用户 2026-09-16 定的**时机**：**不是**启动时对每个会话建，只在两个时刻建：
-   *    ① **首次发起 MC 模式会话**（`applyMcModePolicy` 跑的时候）
-   *    ② **点开「MC设置」**（那组 /api/mc/* 接口进来的时候）
+   * 首次发起 MC 模式会话时由 `applyMcModePolicy` 建档。
    * 🔴 **没有选中工作区就拒绝**（不再退到 `$DSH_HOME` 兜底目录去建）。
    *
    * @returns {boolean} 备好了吗（false = 没工作区 / 建失败）
@@ -3340,20 +3164,9 @@ export function apply(ctx, rawConfig) {
         logLine(`已在工作区建立记忆目录：${root}`)
       }
       try { if (memoryFor(cwd).ensureReadme()) logLine(`已写入默认记忆索引：${join(root, 'README.md')}`) } catch (e) { logLine(`写默认索引失败：${e.message}`) }
-      if (ensureAgentsMdFile(root)) logLine(`已写入默认行事准则：${agentsMdPath(root)}`)
-      /* 按工作区的 config.json（src/wsconfig.mjs）：建档 + 迁移 —— **必须先于下面的版本同步**，
-       * 否则旧 `.rules-version` 的值这一轮看不到，会被当成"第一次遇到"（from=null，只 marked 不替换）。
-       * seed = 旧版全局 config.json 里**显式设过**的三个开关（搬进本工作区作初值，之后互不影响）。 */
-      const mig = migrateWorkspaceConfig(root, { seed: pluginConfig.legacyPromptSwitches() })
-      if (mig.created) logLine(`已建立工作区配置：${wsConfigPath(root)}${mig.seeded.length ? `（沿用了 ${mig.seeded.join('/')} 的旧全局值）` : ''}`)
-      if (mig.markerRemoved) logLine(`提示词版本标记已并入工作区配置：${wsConfigPath(root)}（旧的 .rules-version 已删除）`)
+      const mig = migrateWorkspaceConfig(root, { injectWorkspaceAgentsMd: pluginConfig.legacyWorkspaceAgentsMd() })
+      if (mig.created) logLine(`已建立工作区配置：${wsConfigPath(root)}`)
       if (mig.error) logLine(`工作区配置迁移跳过（不影响使用）：${mig.error}`)
-      /* 「随版本更新」（默认开，**按工作区**）：插件版本变了就用新版本默认准则替换文件里那份。
-       * 第一次遇到（没有版本记录）只记版本、不覆盖；关着时也只记版本。 */
-      const sync = syncRulesVersion(root, PLUGIN_VERSION, { follow: workspaceConfigValues(root).rulesFollowVersion !== false })
-      if (sync.action === 'replaced') logLine(`插件已更新到 v${sync.to}：「随版本更新」开启 → 行事准则已替换为新版本默认内容（原为 v${sync.from}）`)
-      else if (sync.action === 'created') logLine(`已写入默认行事准则：${agentsMdPath(root)}（v${sync.to}）`)
-      else if (sync.error) logLine(`行事准则版本同步失败（不影响使用）：${sync.error}`)
       seededRoots.add(root)   // 只在全部成功后记账（失败本进程还会重试）
       return true
     } catch (e) { logLine(`初始化记忆目录失败（${root}）：${e.message}`); return false }
@@ -3499,7 +3312,7 @@ export function apply(ctx, rawConfig) {
       if (isPlus) mcPlusAgentIds.add(String(agent.id))
       else mcPlusAgentIds.delete(String(agent.id))
     }
-    ensureMemoryRoot(agent)        // ← 首次发起 MC 模式会话 = 建 `.whale-craft/`（README / RULES.md）的时机
+    ensureMemoryRoot(agent)
     // 🔴 2026-09-18：**这里不再投提示词**。投递搬到"每个请求组装之前"（`agent/pre-step` → `reconcileNotices`），
     //    因为模式在第一次请求之前还可能被改（宿主允许空白期反复切 preset）。
     //    这条日志只是"模式已生效"的标记；真投出去时 `reconcileNotices` 自己会记一行。
@@ -3695,7 +3508,7 @@ export function apply(ctx, rawConfig) {
       }
 
       if (/^(read|edit|write|glob|grep|ls|cat|read_image)$/i.test(name)) {
-        // 受保护文件（RULES.md / AGENTS.md / config.json，src/protected.mjs）：**可读不可写**。
+        // 受保护文件（AGENTS.md / config.json，src/protected.mjs）：**可读不可写**。
         // 宿主文件工具里只有 write|edit 会写。
         // 判定 = 路径写法命中（裸名/含 .whale-craft 段）**或**解析到记忆根后正好是那个文件
         // （绝对路径不一定含 `.whale-craft` 段也照样判定）。
@@ -3790,8 +3603,7 @@ export function apply(ctx, rawConfig) {
     const handlers = []
     const touch = (agent) => {
       if (!agent?.ctx) return
-      // ⚠️ 这里**不再**建 `.whale-craft/` —— 建文件只发生在"首次发起 MC 模式会话"
-      //    （applyMcModePolicy 里）和"点开 MC设置"（HTTP 接口里）这两个时机（用户 2026-09-16 定）。
+      // `applyMcModePolicy` 负责初始化 MC 会话的工作区规则文件。
       try {
         // 🔴 2026-09-17：**两个方向都要处理** —— 是 MC 模式（含 MC+）就套用，**不是就切到非 MC 档**。
         //    以前只"套用"，于是 MC模式 → 标准模式 的会话会一直留着 MC 白名单（没有 pwsh），

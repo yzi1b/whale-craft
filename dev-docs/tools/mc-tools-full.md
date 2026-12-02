@@ -312,7 +312,7 @@ refresh 刷新某账户的登录状态，皮肤站会去认证服换新令牌。
 - tools: **object** 工具命名空间、数量和名称
 - limits: **object** 序列、记忆、事件队列与动作超时上限
 - config: **object** 配置文件、可用键、当前白名单和模式配置；路径使用 `$DSH_HOME` 占位符或工作区相对路径
-- prompt: **object** 工作区提示文件及各注入开关状态；文件路径为工作区相对路径
+- prompt: **object** 工作区根目录 `AGENTS.md` 的插件投递开关 `injectWorkspaceAgentsMd`
 
 ## 观察
 

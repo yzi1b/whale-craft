@@ -26,13 +26,12 @@
  *        观察范围限于 `[data-composer-card]`、并且只在"blank + MC 模式"时挂载。）
  *
  * 2026-09-16 改版（用户："UI 被你搞得乱七八糟" → 重构）：
- *   模态框从**一页长滚动**改成**两栏**：左侧竖排标签（账户 / 指令白名单 / 提示词），
+ *   模态框从**一页长滚动**改成**两栏**：左侧竖排标签，
  *   右侧**一次只渲染当前那一页**。旧版那一坨账户界面**原样搬进「账户」页**（字段/请求都没改）。
  *
  * 🔴 文案规矩（用户 2026-09-16）：**UI 里只写用户需要的信息**。
  *    不要出现实现细节/AI 味的话——例如"账号密码只保存在你本机的 DSH 凭据库里，AI 看不到"、
  *    "这个开关一拨就生效（即时保存）"、"当前来源：默认版"、凭据库/接口/令牌之类的词。
- *    那一页就叫**「提示词」**，不要叫"行事准则"（"行事准则"只是那份正文自己的标题）。
  *
  * 🔴 凭据边界：密码/token **只进宿主凭据库**。本文件的 password 输入框是**非受控**的，
  *    值从不进 props/state/data-*，也从不 console.log；接口响应里本来就没有密码。
@@ -157,11 +156,6 @@ window.__ModuleLoader__.load({
 [data-wc-subhead]{font-size:11px;line-height:14px;color:var(--dsw-alias-label-tertiary);}
 [data-wc-grow]{flex:1;min-width:0;}
 
-/* —— 「属于本工作区」标记 + 无工作区提示 —— */
-[data-wc-wsmark]{display:inline-flex;align-items:center;vertical-align:middle;margin-left:5px;
-  color:var(--dsw-alias-label-tertiary);cursor:default;}
-[data-wc-wsneed]{display:flex;justify-content:center;align-items:center;gap:6px;margin-top:16px;
-  color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px;}
 [data-wc-dimmed]{opacity:.6;}
 /* 弹窗右上角关闭：**叉图标**，与标题同色；hover 红；无边框、无底色（2026-10-04 定，其余弹窗照此） */
 [data-wc-xbtn]{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;
@@ -275,11 +269,6 @@ window.__ModuleLoader__.load({
 [data-wc-cn-item][data-wc-cn-manage]{color:var(--dsw-alias-label-tertiary);}
 [data-wc-cn-extras]{flex:1;min-width:0;}
 
-/* 注入开关 label 里的文件名：文件不存在 → 斜体灰删除线（hover 提示见 title） */
-[data-wc-filename]{font-weight:400;}
-[data-wc-filename][data-wc-missing]{font-style:italic;color:var(--dsw-alias-label-tertiary);
-  text-decoration:line-through;cursor:default;}
-
 /* —— 两栏：左标签页 + 右内容区（一次只渲染一页）—— */
 [data-wc-panes]{display:flex;flex:1;min-height:0;}
 [data-wc-side]{flex:none;width:132px;padding:12px 8px;overflow:auto;
@@ -319,9 +308,6 @@ window.__ModuleLoader__.load({
 [data-wc-acctname]{font-size:13px;line-height:18px;min-width:0;overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;color:var(--dsw-alias-label-primary);}
 /* 第三方账户的服务器名（小字号灰字；没有名字就显示 url） */
-/* 「提示词」页顶部的注入状态（2026-09-16）：一眼看出会不会注入、为什么不会 */
-[data-wc-injectstatus]{font-size:12px;line-height:18px;color:var(--dsh-text-2,#9aa0a6);margin:0 0 8px;}
-[data-wc-injectstatus] [data-wc-note]{font-size:11px;line-height:16px;color:var(--dsh-text-3,#7a8085);margin-top:2px;}
 [data-wc-hint] strong{font-weight:600;color:var(--dsw-alias-label-primary,#e6e6e6);}
 [data-wc-acctsub]{font-size:11px;line-height:16px;min-width:0;overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;color:var(--dsw-alias-label-tertiary);}
@@ -400,7 +386,6 @@ select[data-wc-in]{appearance:none;padding-right:22px;
   background:var(--dsw-specific-input-major,var(--dsw-alias-bg-layer-1));
   color:var(--dsw-alias-label-primary);outline:none;}
 [data-wc-textarea]:focus{border-color:var(--dsw-alias-state-business-primary);}
-[data-wc-textarea][data-wc-tall]{min-height:300px;}
 /* 「已允许所有指令」时白名单框：仍可编辑，但灰掉表示暂不生效 */
 [data-wc-textarea][data-wc-dimmed]{opacity:.45;cursor:not-allowed;}
 [data-wc-hint]{margin:8px 0 0;font-size:11px;line-height:17px;color:var(--dsw-alias-label-tertiary);}
@@ -521,7 +506,6 @@ select[data-wc-in]{appearance:none;padding-right:22px;
     const apiGet = (path) => apiFetch(path, { method: 'GET' })
     const apiPost = (path, body) => apiFetch(path, { method: 'POST', body })
     const apiPatch = (path, body) => apiFetch(path, { method: 'PATCH', body })
-    const apiPut = (path, body) => apiFetch(path, { method: 'PUT', body })
     const apiDelete = (path, body) => apiFetch(path, { method: 'DELETE', body })
 
     /** 把错误变成模态框顶部红条里的一行字 */
@@ -819,7 +803,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
           'data-wc-btn': '',
           'data-wc-icon': '',
           'data-wc-mc-settings': '',
-          title: 'MC设置：账户、提示词与指令白名单',
+          title: 'MC设置',
           'aria-label': 'MC设置',
           onClick: openSettings,
         }, IconSettingsOutlineRegular ? React.createElement(IconSettingsOutlineRegular, { size: 16 }) : 'MC设置'),
@@ -899,7 +883,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
           type: 'button',
           'data-wc-btn': '',
           'data-wc-mc-settings-detail': '',
-          title: '设置：账户、提示词与指令白名单',
+          title: 'MC设置',
           onClick: () => setOpen(true),
         },
           // 图标与原生「卸载」按钮同款（同为 DSH 图标集的 13px Regular；见文件头图标约定）
@@ -1091,7 +1075,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
             icon: RunIcon, disabledTitle: '请先选择工作区', getDisabled: isOff, onClick: guard(openConnect),
           },
           {
-            attr: HERO_BTN_ATTR, label: 'MC设置', title: 'MC设置：账户、提示词与指令白名单',
+            attr: HERO_BTN_ATTR, label: 'MC设置', title: 'MC设置',
             icon: IconSettingsOutlineRegular, iconOnly: true, disabledTitle: '请先选择工作区', getDisabled: isOff, onClick: guard(openSettings),
           },
         ])
@@ -1132,26 +1116,6 @@ select[data-wc-in]{appearance:none;padding-right:22px;
     const h = React.createElement
 
     /**
-     * 「这一项属于本工作区」标记：灰色文件夹图标 + hover 提示。
-     * 只挂在**工作区相关**的设置项/标题旁（有工作区时才挂）。
-     */
-    function WsMark() {
-      return h('span', { 'data-wc-wsmark': '', title: '该设置项应用于本工作区' },
-        IconFolderOpenRegular ? h(IconFolderOpenRegular, { size: 12 }) : null)
-    }
-
-    /** 无工作区时，子页面底部那行居中灰字（带文件夹图标）：告诉用户去哪儿编辑这些设置。 */
-    function WsNeedHint() {
-      return h('div', { 'data-wc-wsneed': '' },
-        IconFolderOpenRegular ? h(IconFolderOpenRegular, { size: 13 }) : null,
-        h('span', null, '在对话中打开设置，以编辑工作区详细设置'))
-    }
-
-    /**
-     * 文件名（用在注入开关的 label 里）。文件不存在时：斜体 + 灰 + 删除线，hover 提示原因。
-     * 只是**提示**，不影响开关可用性（开关始终用于改配置）。
-     */
-    /**
      * 「运行」图标 = DSH 裸三角（`IconTriangleRightFillRegular` 的几何）**描边成空心**
      * （用户 2026-10-04：要**空心三角**，不要带外圈的 play）。靠 `className` 覆盖 path 的 fill。
      */
@@ -1160,17 +1124,8 @@ select[data-wc-in]{appearance:none;padding-right:22px;
       return h(IconRunRegular, { size: props?.size ?? 16, className: 'wc-runicon' })
     }
 
-    function FileName(props) {
-      const missing = props.missing === true
-      return h('span', missing
-        ? { 'data-wc-filename': '', 'data-wc-missing': '', title: '目前没有这个文件' }
-        : { 'data-wc-filename': '' }, props.name)
-    }
-
     /**
      * 开关。受控：`on` = 当前值，`onToggle(next)` 由调用方决定发不发请求。
-     * `disabled` 时按钮真的禁用（例如工作区没有 AGENTS.md 时）。
-     * `mark` 为真时在 label 后挂「属于本工作区」标记（见 WsMark）。
      */
     function Switch(props) {
       return React.createElement(
@@ -1179,7 +1134,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
         React.createElement(
           'div',
           { 'data-wc-switchmain': '' },
-          React.createElement('span', { 'data-wc-switchlabel': '' }, props.label, props.mark ? h(WsMark) : null),
+          React.createElement('span', { 'data-wc-switchlabel': '' }, props.label),
           props.desc ? React.createElement('span', { 'data-wc-switchdesc': '' }, props.desc) : null,
         ),
         React.createElement('button', {
@@ -1568,109 +1523,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
       )
     }
 
-    /* ------------------------------------------------------------ 页 3：提示词 */
-
-    function PromptPane(props) {
-      const {
-        mdText, wsExists, rulesExists, injectStatus,
-        injectWc, injectWs, busyKey, onMdText, onSave, onReset, onInjectWc, onInjectWs,
-        followVersion, rulesVersion, pluginVersion, onFollowVersion, hasWorkspace,
-      } = props
-      const busy = busyKey !== null
-      const [confirmReset, setConfirmReset] = React.useState(false)
-      const saveBusy = busyKey === 'md:save'
-      const resetBusy = busyKey === 'md:reset'
-      const followBusy = busyKey === 'cfg:follow'
-      const seg = injectStatus?.segments ?? {}
-      const mark = (on) => (on ? '✓' : '✗')
-
-      return React.createElement(
-        'div',
-        { 'data-wc-pane-page': 'prompt' },
-        React.createElement('div', { 'data-wc-sec': '' },
-          React.createElement('div', { 'data-wc-h': '' }, '提示词', hasWorkspace ? h(WsMark) : null),
-          // 🔴 把"到底会不会注入"直接摆给用户看（2026-09-16：真机上反复出现"没注入"，
-          //    原因可能有一堆 —— 不是 MC 模式 / 开关关了 / 文件不在 —— 与其让人猜，不如显示判据）
-          injectStatus
-            ? React.createElement('div', { 'data-wc-injectstatus': '' },
-              `本会话规则文件：${injectStatus.mcPlus ? 'MC+模式' : 'MC模式'} ${mark(injectStatus.mcMode)} ｜ 自定义 RULES.md ${mark(seg['agents-md'])} ｜ 工作区 AGENTS.md ${mark(seg['workspace-agents-md'])}`,
-              injectStatus.notes?.length
-                ? React.createElement('div', { 'data-wc-note': '' }, injectStatus.notes.join(' ｜ '))
-                : null,
-            )
-            : null,
-          // 无工作区：正文只读、展示内置默认提示词（服务端回的 text 就是默认那份）
-          React.createElement('textarea', {
-            'data-wc-textarea': '', 'data-wc-tall': '', value: mdText, spellCheck: false,
-            disabled: busy,
-            ...(hasWorkspace ? {} : { readOnly: true, 'data-wc-dimmed': '' }),
-            onChange: (e) => { if (hasWorkspace) onMdText(e.target.value) },
-          }),
-          hasWorkspace
-            ? React.createElement(
-              'div',
-              { 'data-wc-acts': '' },
-              React.createElement('button', {
-                type: 'button', 'data-wc-btn': '', 'data-wc-tiny': '', 'data-wc-primary': '',
-                disabled: busy, onClick: onSave,
-              }, saveBusy ? '保存中…' : '保存'),
-              confirmReset
-                ? React.createElement('button', {
-                  type: 'button', 'data-wc-btn': '', 'data-wc-tiny': '', 'data-wc-danger': '', disabled: busy,
-                  title: '再点一次确认',
-                  onClick: () => { setConfirmReset(false); onReset() },
-                }, resetBusy ? '恢复中…' : '确认恢复')
-                : React.createElement('button', {
-                  type: 'button', 'data-wc-btn': '', 'data-wc-tiny': '', 'data-wc-danger': '', disabled: busy,
-                  title: '恢复默认提示词',
-                  onClick: () => setConfirmReset(true),
-                }, '恢复默认'),
-              confirmReset
-                ? React.createElement('button', {
-                  type: 'button', 'data-wc-btn': '', 'data-wc-tiny': '', disabled: busy,
-                  onClick: () => setConfirmReset(false),
-                }, '取消')
-                : null,
-            )
-            : null,
-        ),
-        React.createElement('div', { 'data-wc-sec': '' },
-          React.createElement('div', { 'data-wc-h': '' }, '注入'),
-          // 三个开关只在**有工作区**时出现（它们的值按工作区存）
-          hasWorkspace
-            ? [
-              // 「随版本更新」（默认开）：插件升级时用新版本默认准则替换当前这份（会覆盖你的修改）
-              React.createElement(Switch, {
-                key: 'follow', label: '随版本更新', mark: true,
-                desc: followBusy ? '保存中…' : '插件升级时，用新版本的默认提示词替换当前内容（会覆盖你的修改）',
-                disabled: busy,
-                on: followVersion === true,
-                onToggle: (next) => onFollowVersion(next),
-              }),
-              // 注入本提示词（`<工作区>/.whale-craft/RULES.md`）：版本行作为它的说明，不再单独一行
-              React.createElement(Switch, {
-                key: 'wc', mark: true, title: '注入本提示词 RULES.md',
-                label: ['注入本提示词 ', h(FileName, { key: 'f', name: 'RULES.md', missing: rulesExists === false })],
-                desc: `当前内容对应：${rulesVersion ? `v${rulesVersion}` : '未知（还没同步过）'}　·　本插件：v${pluginVersion || '?'}`,
-                on: injectWc === true,
-                onToggle: (next) => onInjectWc(next),
-              }),
-              // 注入工作区 AGENTS.md（`<工作区>/AGENTS.md`）：**不因文件缺失禁用**（开关始终用于改配置）
-              React.createElement(Switch, {
-                key: 'ws', mark: true, title: '注入工作区 AGENTS.md',
-                label: ['注入工作区 ', h(FileName, { key: 'f', name: 'AGENTS.md', missing: wsExists === false })],
-                desc: 'MC+模式下将固定注入，不受本设置影响',
-                on: injectWs === true,
-                onToggle: (next) => onInjectWs(next),
-              }),
-            ]
-            : null,
-        ),
-        !hasWorkspace ? h(WsNeedHint) : null,
-      )
-    }
-
-    /* ------------------------------------------------------------ 页 5：联网搜索 */
+    /* ------------------------------------------------------------ 联网搜索 */
 
     /**
      * 「联网搜索」页：两组设置，**工作区无关**、落全局 config.json。
@@ -1813,7 +1666,6 @@ select[data-wc-in]{appearance:none;padding-right:22px;
     const TABS = [
       { id: 'accounts', label: '账户' },
       { id: 'whitelist', label: '指令白名单' },
-      { id: 'prompt', label: '提示词' },
       { id: 'websearch', label: '联网搜索' },
       { id: 'debug', label: '调试' },
     ]
@@ -2035,21 +1887,15 @@ select[data-wc-in]{appearance:none;padding-right:22px;
     }
 
     function McSettingsModal(props) {
-      // 🔴 提示词是**按会话工作区**的（`.whale-craft/RULES.md`），所以要把会话 id / 工作区 cwd 带上。
       const sessionId = props?.sessionId ?? null
       const wsCwd = props?.wsCwd ?? null
-      /**
-       * 设置接口统一走 query 带 `sessionId` / `cwd`：服务端拿它定位**工作区**。
-       * 两者都没有 = **无工作区模式**（从插件菜单等入口打开）：全局项照常，
-       * 工作区项由服务端回 `null`（见 index.js `configView` / `cwdOf`）。
-       */
-      const withSid = (p) => {
+      // 用会话或工作区路径解析标题栏的工作区名称。
+      const withSid = React.useCallback((p) => {
         const q = []
         if (sessionId) q.push('sessionId=' + encodeURIComponent(sessionId))
         if (wsCwd) q.push('cwd=' + encodeURIComponent(wsCwd))
         return q.length ? p + (p.includes('?') ? '&' : '?') + q.join('&') : p
-      }
-      const agentsMdPath = withSid('/api/mc/agents-md')
+      }, [sessionId, wsCwd])
 
       // 开关：**可选受控** —— 会话入口（标题条 / hero）走 settingsBus（非受控）；
       // 插件详情页那个 root 作用域入口自带 open / onClose（受控）。
@@ -2067,16 +1913,6 @@ select[data-wc-in]{appearance:none;padding-right:22px;
       const [defaultAccount, setDefaultAccount] = React.useState(null)
       const [wlText, setWlText] = React.useState('')
       const [allowAll, setAllowAll] = React.useState(false)
-      const [mdText, setMdText] = React.useState('')
-      const [mdSource, setMdSource] = React.useState('default')
-      const [mdPath, setMdPath] = React.useState('')
-      const [injectWc, setInjectWc] = React.useState(true)
-      const [injectWs, setInjectWs] = React.useState(false)
-      // 「提示词 → 随版本更新」（默认开）：开关与版本记录都**按工作区**存（.whale-craft/config.json）
-      const [followVersion, setFollowVersion] = React.useState(true)
-      const [rulesVersion, setRulesVersion] = React.useState(null)
-      const [pluginVersion, setPluginVersion] = React.useState('')
-      // 版本内置提示词（随版本发布、只读）——**无工作区时也要显示**，来自 agents-md 顶层字段
       const [exposeDebugTools, setExposeDebugTools] = React.useState(false)
       // 「联网搜索」开关（默认**开**）：控制 MC 模式下 web_search 是否暴露（MC+ 不受影响）
       const [allowWebSearch, setAllowWebSearch] = React.useState(true)
@@ -2088,12 +1924,6 @@ select[data-wc-in]{appearance:none;padding-right:22px;
       const [fetchAllowHtml, setFetchAllowHtml] = React.useState(true)
       const [fetchAllowText, setFetchAllowText] = React.useState(true)
       const [fetchAllowImage, setFetchAllowImage] = React.useState(true)
-      const [wsPath, setWsPath] = React.useState('')
-      const [wsExists, setWsExists] = React.useState(false)
-      // 本提示词那个文件（RULES.md）在不在 —— 给名字加"缺失"样式用
-      const [rulesExists, setRulesExists] = React.useState(true)
-      const [injectStatus, setInjectStatus] = React.useState(null)
-      // 有没有工作区（服务端 config 回的权威值）；无则工作区项隐藏/只读
       const [hasWorkspace, setHasWorkspace] = React.useState(Boolean(wsCwd))
       const [workspaceName, setWorkspaceName] = React.useState('')
       const [loading, setLoading] = React.useState(false)
@@ -2118,11 +1948,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
         return settingsBus.subscribe(() => { openRef.current?.() })
       }, [controlled])
 
-      /**
-       * 一次读齐三页要的东西：账户 / 配置（白名单+注入开关）/ 提示词。
-       * 账户接口是**必需**的（读不到就没法用）；config 与 agents-md 单独容错，
-       * 免得一个接口挂了整页空掉。
-       */
+      // 账户与全局配置并行读取，配置读取失败时仍可使用账户页。
       const load = React.useCallback(() => {
         setLoading(true)
         setLoadError('')
@@ -2138,8 +1964,6 @@ select[data-wc-in]{appearance:none;padding-right:22px;
             setWorkspaceName(String(c.workspaceName ?? ''))
             setWlText(whitelistToText(c.commandWhitelist))
             setAllowAll(c.allowAllCommands === true)
-            setInjectWc(c.injectWhaleCraftAgentsMd !== false)
-            setInjectWs(c.injectWorkspaceAgentsMd === true)
             setExposeDebugTools(c.exposeDebugTools === true)
             setAllowWebSearch(c.allowWebSearch !== false)
             setWebFetchOn(c.webFetchEnabled === true)
@@ -2149,23 +1973,11 @@ select[data-wc-in]{appearance:none;padding-right:22px;
             setFetchAllowText(c.webFetchAllowText !== false)
             setFetchAllowImage(c.webFetchAllowImage !== false)
           }).catch((e) => { setError(errorText(e)) }),
-          apiGet(agentsMdPath).then((m) => {
-            setMdText(String(m.text ?? ''))
-            setMdSource(m.source === 'custom' ? 'custom' : 'default')
-            setMdPath(String(m.path ?? ''))
-            setWsPath(String(m.workspacePath ?? ''))
-            setWsExists(m.workspaceExists === true)
-            setRulesExists(m.rulesExists !== false)
-            setInjectStatus(m.injection ?? null)
-            setFollowVersion(m.followVersion !== false)
-            setRulesVersion(m.rulesVersion ?? null)
-            setPluginVersion(String(m.pluginVersion ?? ''))
-          }).catch((e) => { setError(errorText(e)) }),
         ])
           .then(() => { setLoaded(true) })
           .catch((e) => { setLoaded(false); setLoadError(errorText(e)) })
           .finally(() => { setLoading(false) })
-      }, [agentsMdPath])
+      }, [withSid])
 
       React.useEffect(() => { if (open) load() }, [open, load])
 
@@ -2262,31 +2074,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
           commandWhitelist: textToWhitelist(wlText),
         }), '指令白名单已保存'), [run, wlText])
 
-      /* ── 页 3：提示词：保存 / 恢复默认 / 两个注入开关 ── */
-      const saveAgentsMd = React.useCallback(() =>
-        run('md:save', () => apiPut('/api/mc/agents-md', { text: mdText, sessionId }), '已保存'), [run, mdText, sessionId])
-
-      const resetAgentsMd = React.useCallback(() =>
-        run('md:reset', () => apiDelete('/api/mc/agents-md', { sessionId }), '已恢复默认'), [run, sessionId])
-
-      const toggleInjectWc = React.useCallback((next) =>
-        run('cfg:wc', () => apiPatch(withSid('/api/mc/config'), { injectWhaleCraftAgentsMd: next === true }),
-          next ? '已开启提示词注入' : '已关闭提示词注入'), [run])
-
-      const toggleInjectWs = React.useCallback((next) =>
-        run('cfg:ws', () => apiPatch(withSid('/api/mc/config'), { injectWorkspaceAgentsMd: next === true }),
-          next ? '已开启工作区 AGENTS.md 注入' : '已关闭工作区 AGENTS.md 注入'), [run])
-
-      /** 「随版本更新」：一拨就存；**打开时不会立刻覆盖**（只在插件版本变化时才替换） */
-      const toggleFollowVersion = React.useCallback((next) => {
-        const prev = followVersion
-        setFollowVersion(next === true)
-        return run('cfg:follow', () => apiPatch(withSid('/api/mc/config'), { rulesFollowVersion: next === true }),
-          next ? '已开启：插件升级时用新版本默认提示词替换' : '已关闭：保留你自己改的内容')
-          .then((ok) => { if (!ok) setFollowVersion(prev); return ok })
-      }, [run, followVersion])
-
-      /* ── 页 4：联网搜索 ──「允许联网搜索」开关**一拨就存**（同上：失败回滚）。 */
+      /* ── 「允许联网搜索」开关一拨就存，失败回滚。 */
       const toggleAllowWebSearch = React.useCallback((next) => {
         const prev = allowWebSearch === true
         const want = next === true
@@ -2375,34 +2163,26 @@ select[data-wc-in]{appearance:none;padding-right:22px;
           wlText, allowAll, busyKey,
           onWlText: setWlText, onAllowAll: toggleAllowAll, onSave: saveWhitelist,
         })
-        : (tab === 'prompt'
-          ? React.createElement(PromptPane, {
-            key: 'prompt:' + mdSource + ':' + wsExists + ':' + (hasWorkspace ? 'ws' : 'nows'),
-            mdText, mdSource, mdPath, wsPath, wsExists, rulesExists, injectStatus, injectWc, injectWs, busyKey,
-            followVersion, rulesVersion, pluginVersion, hasWorkspace,
-            onMdText: setMdText, onSave: saveAgentsMd, onReset: resetAgentsMd,
-            onInjectWc: toggleInjectWc, onInjectWs: toggleInjectWs, onFollowVersion: toggleFollowVersion,
+        : (tab === 'websearch'
+          ? React.createElement(WebSearchPane, {
+            allowWebSearch, webFetchOn, fetchAllDomains, fetchDomainsText, fetchAllowHtml, fetchAllowText,
+            fetchAllowImage, busyKey,
+            onToggle: toggleAllowWebSearch,
+            onToggleFetch: toggleWebFetch, onToggleFetchAll: toggleFetchAllDomains,
+            onFetchDomainsText: setFetchDomainsText, onSaveFetchDomains: saveFetchDomains,
+            onToggleFetchHtml: toggleFetchAllowHtml, onToggleFetchText: toggleFetchAllowText,
+            onToggleFetchImage: toggleFetchAllowImage,
           })
-          : (tab === 'websearch'
-            ? React.createElement(WebSearchPane, {
-                allowWebSearch, webFetchOn, fetchAllDomains, fetchDomainsText, fetchAllowHtml, fetchAllowText,
-                fetchAllowImage, busyKey,
-                onToggle: toggleAllowWebSearch,
-                onToggleFetch: toggleWebFetch, onToggleFetchAll: toggleFetchAllDomains,
-                onFetchDomainsText: setFetchDomainsText, onSaveFetchDomains: saveFetchDomains,
-                onToggleFetchHtml: toggleFetchAllowHtml, onToggleFetchText: toggleFetchAllowText,
-                onToggleFetchImage: toggleFetchAllowImage,
-              })
-              : (tab === 'debug'
-                ? React.createElement(DebugPane, {
-                  exposeDebugTools, busyKey, onToggle: toggleExposeDebugTools,
-                })
-                : React.createElement(AccountsPane, {
-                  accounts, servers, defaultAccount, busyKey,
-                  onPatch: patchAccount, onRefresh: refreshAccount, onDelete: deleteAccount,
-                  onCreate: createAccount, onAddServer: addServer, onAddCard: addServerCard,
-                  onRemoveServer: removeServer,
-                }))))
+          : (tab === 'debug'
+            ? React.createElement(DebugPane, {
+              exposeDebugTools, busyKey, onToggle: toggleExposeDebugTools,
+            })
+            : React.createElement(AccountsPane, {
+              accounts, servers, defaultAccount, busyKey,
+              onPatch: patchAccount, onRefresh: refreshAccount, onDelete: deleteAccount,
+              onCreate: createAccount, onAddServer: addServer, onAddCard: addServerCard,
+              onRemoveServer: removeServer,
+            })))
 
       // 头部显示的工作区名（仅"有工作区"时显示）：注册表 title → 回退路径尾段；default-workspace 给中文名
       const wsDisplayName = hasWorkspace

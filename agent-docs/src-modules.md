@@ -60,21 +60,16 @@
 
 ## 3. `src/memory.mjs` —— MemoryStore（记忆树）
 
-- 构造 `(root, {create=true})`；**生产用 `create:false`**：目录只在两个时机建（首次 MC 模式会话 / 点开 MC设置，`ensureMemoryRootCwd` + `seededRoots` 去重）。
+- 构造 `(root, {create=true})`。生产用 `create:false`，MC 模式会话通过 `ensureMemoryRootForCwd` 初始化目录，`seededRoots` 去重。
 - 常量：单文件文本 256KB、图片 16MB、最多 2000 文件、深度 ≤5、段名 `^[\w.\-一-龥 ]+$`。
-- **`safePath(rel)` 是路径安全关口**：拒空/绝对路径/盘符/`.`/`..`/深层/超长/非法段，`resolve` 后必须仍在 root 内。**不再做文件名封锁** —— 根级的受保护文件（RULES.md/AGENTS.md/config.json，见 src/protected.mjs）在这里**放行（读允许）**，结果带 `protected:true`，由写类方法显式拒绝（用户 2026-10-03：可读不可写）。
+- **`safePath(rel)` 是路径安全关口**：拒空/绝对路径/盘符/`.`/`..`/深层/超长/非法段，`resolve` 后必须仍在 root 内。**不再做文件名封锁** —— 根级的受保护文件（AGENTS.md/config.json，见 src/protected.mjs）在这里**放行（读允许）**，结果带 `protected:true`，由写类方法显式拒绝（用户 2026-10-03：可读不可写）。
 - 方法：`ensureRoot/ensureReadme`（骨架只建一次）· `pathFor({topic,server})`（server 缺省 `_global/`；无扩展名补 `.md`）· `list()`（根级 README 与受保护文件不算记忆；解析标题/条目数/摘要）· `renderTree()`/`indexText()`（5s 缓存；注入用 = README 正文 + 目录树）· `read()`（文本→content；**图片→附件**（工具层 `attachments.saveImage`）；二进制→元信息）· `put()`（**把工作区任意文件复制进记忆**，16MB，name 清洗）· `append({text,key})`（单条 ≤4000 字；同 key 正则替换旧 bullet）· `write()`（整文件覆盖，拒图片）· `delete()` · `search()`（跨文本文件逐行，limit ≤100）· `overview()`。
 - `append/write/delete/put` 对 `protected` 目标一律抛"只读"（`protectedWriteError`）。写后清 `_textCache`（投递的索引恒新）。⚠️ `list()` 只跳过**根级**的 README 与受保护文件，`.out/` 会被遍历进去（未专门跳过）。
 - 🔴 **工具 `mc_kit_memory` 已于 2026-10-07 移除**（同日又去掉 README 索引的**自动注入**）：agent 改用宿主受限文件工具（read/write/edit/glob/grep/read_image）直接读写 `.whale-craft/`。本模块**保留为库**——`put/append/write/delete/search/overview/read` 与读侧的 `indexText/renderTree/list` 均不再有生产消费方，仍由自检单元测试直接覆盖；`read()` 的图片附件化接线随工具移除（看图改由宿主 `read_image` 承担）。
 
-## 4. `src/agentsmd.mjs` —— RULES.md 行事准则
+## 4. 工作区 `AGENTS.md` 投递
 
-- 路径：`agentsMdPath(dir)=<记忆根>/RULES.md`；`legacyAgentsMdPath`（老 AGENTS.md，只用于迁移/守卫）。
-- `DEFAULT_AGENTS_MD`（默认准则）小节：宗旨 / 称呼 / 记忆 / 边界信息 / 登录游戏 / 看门狗 / 聊天 / 建筑须知 / 较长思考 / 硬规矩。
-- `migrateLegacyAgentsMd`：老 `AGENTS.md` → 内容搬进 RULES.md，原文件**改名**为 `AGENTS.md.bak-<时间戳>`（不删：内容不丢、宿主不再认）；幂等。
-- `readAgentsMd`（`source` 按内容是否逐字等于默认判 `default/custom`）；`writeAgentsMd`（空拒；≤128KB）；`resetAgentsMd`（**把默认写回文件**而非删除）。
-- 路径守卫（原 `isAgentsMdPath`）已**移出**到 `src/protected.mjs`（与 config.json 统一判定）。
-- `syncRulesVersion(dir, version, {follow})`：无文件→建默认+`created`；有文件无版本记录→只记版本 `marked`（**不覆盖**）；版本变+follow 开→替换为默认 `replaced`；follow 关→只更新记录 `kept`（以后打开**不翻旧账**）。版本读写走 `src/wsconfig.mjs` 的 `readRulesVersion/setRulesVersion`（存 `<记忆根>/config.json` 的 `rulesVersion` 字段；旧 `.rules-version` 标记由 wsconfig.migrate 迁入后删除）。
+- `.whale-craft/config.json` 中的 `injectWorkspaceAgentsMd` 控制插件是否额外读取工作区根目录的 `AGENTS.md`。`index.js` 在请求组装前对账，先投工作区文件，再投内置片段。
 
 ## 5. `src/prompt-segments.ts` —— 内置提示词片段
 
@@ -102,7 +97,6 @@
 | `mcMode.allowOtherTools` | `[]` | MC 模式白名单**额外**放行（只能收窄，不能凭空加；MC+ 不适用） |
 | `mcMode.hideAdminTools` | `true` | 隐藏 `mc_admin_*`（仅 MC 模式；MC+ 可见；另有 guard 硬拒） |
 | `allowAllCommands` | `false` | 指令白名单总开关 |
-| （提示词三开关 `injectWhaleCraftAgentsMd` / `injectWorkspaceAgentsMd` / `rulesFollowVersion` **已下放为按工作区**，存 `<工作区>/.whale-craft/config.json`，见 [§14 wsconfig](#14-srcwsconfigmjs--按工作区的配置)） | | |
 | `exposeDebugTools` | `false` | 「MC设置 → 调试」页的「开放助手调试工具」开关（工作区无关）：是否向助手暴露调试用途的工具 |
 | `allowWebSearch` | `true` | 「MC设置 → 联网搜索」页的「允许联网搜索」开关（工作区无关）：MC 模式下是否暴露宿主 `web_search`；**MC+ 不受影响** |
 | `webFetchEnabled` | `false` | 「MC设置 → 联网搜索 → 网页抓取」的「允许网页抓取」开关（工作区无关）：是否暴露 `mc_kit_web_fetch`（**MC 与 MC+ 都受此门控**） |
@@ -112,7 +106,7 @@
 
 - `PluginConfig`：`load`（坏配置不崩、记 `lastError` 按默认跑；**顺带跑 `migrate()`**）、`set` 只认 `TOP_KEYS`（= DEFAULT_CONFIG 键）且过 `validate`、`values()` 深合并（数组整体覆盖）；语义 getter（`mcModePresets/mcPlusPresets/commandAllowed/isMcModePreset/isMcPlusPreset`…）每次现读 ⇒ **改完热生效**。
 - `migrate()`：删除废弃的 `ensureMcPreset` 与全部文件分享旧键（`expressMode` / `expressEnabled` / `expressBase` / `expressWeb*` / `expressDesktop*`，只在真改动时落盘）。
-- `legacyPromptSwitches()`：从**文件原值**里取旧版全局存过的三个提示词开关（只取显式设过且类型合法的）—— 只作工作区建档时的一次性 seed 来源（消费方 index.js → `wsconfig.migrate`）。
+- `legacyWorkspaceAgentsMd()` 读取旧版全局配置中明确保存的布尔值，供工作区首次建档使用。
 - `resolveStateDir`：`WHALE_CRAFT_STATE_DIR` → `WHALE_CRAFT_DIR`+whaleDir → 官方 `resolveDshHome()`（显式路径 / `$DSH_HOME` / `~/.dsh`）下的 `whale_craft`。`core.mjs` 的默认日志根也复用同一官方 helper，不再自行复制解析规则。
 
 ## 8. `src/accounts.mjs` —— 账户与凭据
@@ -170,17 +164,16 @@
 
 ## 13. `src/wsconfig.mjs` —— 按工作区的配置
 
-> 用户 2026-10-03 定：按工作区独立的设置（提示词版本 + 「MC设置→提示词」三开关）统一存 `<记忆根>/config.json`（默认 `<工作区>/.whale-craft/config.json`），取代原来的 `.rules-version` 独立标记 + 全局三开关。
+> 用户可以编辑 `<工作区>/.whale-craft/config.json` 来控制工作区根目录的 `AGENTS.md` 投递。
 
-- 文件形态 `{schema:1, rulesVersion, rulesFollowVersion, injectWhaleCraftAgentsMd, injectWorkspaceAgentsMd}`；缺键按 `WS_DEFAULTS`（= 下放前的全局默认）补齐；**未知键保留**（前向兼容）。
-- `load` 不建目录、不抛：文件缺失/坏 JSON/非本格式 → 默认值 + `lastError`；`rulesVersion` 读不到时**兜底旧 `.rules-version`**（未迁移的老工作区行为不变）。
-- 写：`config.json.tmp` + rename 原子替换；`patch` 只收三开关（布尔校验）并保留未知键/版本；**文件坏或非本格式 → 拒绝写**（不覆盖用户数据）。
-- `migrate(root, {seed})`：建档 + 迁移（幂等）—— 无文件则写 `{schema:1}` + seed 里显式给过的旧全局值 + 旧标记值；**写后回读校验通过才删**旧 `.rules-version`；非本格式文件一概不碰（报 error）。调用点：`ensureMemoryRootForCwd`，**必须在 syncRulesVersion 之前**（否则旧版本值这一轮看不到）。
+- 新文件形态为 `{schema:1, injectWorkspaceAgentsMd?}`，开关默认 `false`。
+- `values` 读取开关。文件缺失、损坏或值类型不匹配时使用默认值。
+- `migrate` 在文件缺失时创建配置，沿用明确保存的旧全局开关。已有配置保留原文。旧字段只用于区分工作区配置与旧版全局配置。
 - 保护：config.json 对 MC 模式 AI **可读不可写**（见 §15）。
 
 ## 14. `src/protected.mjs` —— 受保护文件（可读不可写）
 
-> 用户 2026-10-03 定：RULES.md / AGENTS.md（老名）/ config.json 对 MC 模式 AI **只读**。统一收编前身的散落判定：`agentsmd.mjs:isAgentsMdPath`（工具参数 JSON 全文匹配，已删）、`memory.mjs` 的根级文件名封锁。
+> 记忆根的 `AGENTS.md` 和 `config.json` 对 MC 模式 AI 只读。
 
 - `PROTECTED_FILES / isProtectedName`（根级、大小写不敏感）；`isProtectedPathArg(raw)`（guard 用：裸名 或 含 `.whale-craft`/`whale_craft` 段的路径；嵌套记忆文件如 `_global/config.json` 不算）。
 - `WRITE_FILE_TOOLS=/^(write|edit)$/`、`MEMORY_WRITE_ACTIONS=append/write/delete/put`（**现无消费方**：guard 侧随 `mc_kit_memory` 于 2026-10-07 移除，保留供将来写类工具复用）；`rejectionText()` / `protectedWriteError(rel)` 统一文案。
@@ -195,7 +188,7 @@
 - `expand(root, base, raw)`：末尾 `/*` → 该目录下**直接**子项（非深层 glob；`*` 只能在末尾，否则报错）；否则单目标。
 - `hasTrailingSep / hasStar / pathExists / isDir / samePath / isInside / ensureParentDir`：给工具态做"预检"用的小判定（`to` 是否以分隔符结尾、含 `*`、目标是否已存在/是目录、源目标是否相同/嵌套）。
 - `copyEntry / moveEntry / removeEntry / makeDir`：`cpSync{recursive, dereference:false, verbatimSymlinks:true}`（**保留符号链接、不跟随**）；move 先 `renameSync`、跨盘（EXDEV）退回复制+删除 + **自动建目标父目录**；delete 走 `lstat`（链接只 `unlinkSync` 本身）。
-- `forbiddenReason(root, abs)` / `rootReason(abs, roots)`：受保护文件（**根级** RULES.md/AGENTS.md/config.json）、凭据路径、沙箱根/工作区根**本身** → 拒；嵌套的 `_global/config.json` 不误伤。
+- `forbiddenReason(root, abs)` / `rootReason(abs, roots)`：受保护文件（**根级** AGENTS.md/config.json）、凭据路径、沙箱根/工作区根**本身** → 拒；嵌套的 `_global/config.json` 不误伤。
 - **失败在动手前停止**：所有预检由 index.js 的 `mc_kit_fs.execute` 做完全部 plan 校验才执行（用户 2026-10-08："任何失败的操作都应在动手前停止，不可有副作用"）。
 - **错误一律中文**：本模块把系统错误码译成人话（`ENOENT:不存在`…），**不透出 Node/Windows 本地化原文**。
 - **双层防线**：工具态（本模块，权威）+ guard（index.js ③′，MC 模式第二道锁，沙箱=记忆根，路径比较同样大小写不敏感）。
@@ -244,6 +237,6 @@
 
 ## 16. 模块依赖与不变式
 
-- 模块间 import：`agentsmd.mjs → wsconfig.mjs`（版本读写）；`memory.mjs → protected.mjs`（保护判定）；`core.mjs` / `config.mjs → @deepseek-ai/dsh-home-paths`（官方数据根解析）；`webfetch.mjs` / `webget.mjs` **不依赖任何模块**（纯文本转换 / 自带公网抓取，index.js 组装）；`tool-def.mjs` 自解析宿主包（可缺省）；index.js 组装其余；`resolver-shim.mjs` 无导出、纯副作用（index.js 首条 import，必须早于其余全部）。
+- 模块间 import：`memory.mjs → protected.mjs`（保护判定）；`core.mjs` / `config.mjs → @deepseek-ai/dsh-home-paths`（官方数据根解析）；`webfetch.mjs` / `webget.mjs` **不依赖任何模块**（纯文本转换 / 自带公网抓取，index.js 组装）；`tool-def.mjs` 自解析宿主包（可缺省）；index.js 组装其余；`resolver-shim.mjs` 无导出、纯副作用（index.js 首条 import，必须早于其余全部）。
 - 记忆根定位（index.js `memoryRootFor`）：**就是** `<会话 cwd>/.whale-craft`；没有会话工作区 → `null`（无兜底目录、无 env/config 重定向 —— 2026-10-08 删掉旧的 `WHALE_CRAFT_MEMORY_DIR` 与 `config.memoryDir`）。
 - 跨模块不变式：① 记忆路径全过 `safePath`，受保护文件（RULES/AGENTS/config.json）**可读不可写**（写类方法拒绝）；② 凭据只进宿主凭据服务，`view()`/工具返回/HTTP 永不见；③ 插件不再自建文件服务（图片/文件交付走宿主原生 `/api/file` + `present`）；④ LAN 只被动听；⑤ ping 永不 reject；⑥ 一切写给模型的注入都是"提示行"。

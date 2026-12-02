@@ -73,17 +73,13 @@ DSH 从宿主入口 `dist/index.js` 向上查找包清单，再从根清单的 `
   （`agent-preset/locked`）；分支子会话带着继承历史，正好命中锁。所以改模式只能在**宿主侧**绕过那道锁
   （`recompose` + 追加 `agent-preset/selected`）——细节见 architecture.md §9 与 index.js 的 `forkMcPlusBranch`。
 
-## 设置的两态：「有工作区 / 无工作区」（2026-10-04）
+## MC 设置
 
-`McSettingsModal` 按**有没有工作区**呈现两套形态，判据是服务端 `/api/mc/config` 回的 `hasWorkspace`
-（`wsCwd` 只是兜底初值）：
+`McSettingsModal` 的四个标签页管理全局设置。会话入口可在标题旁显示工作区名称，依据 `/api/mc/config` 返回的 `hasWorkspace` 和 `workspaceName`，以 `wsCwd` 兜底。
 
 - **有工作区**（会话标题条 / 新会话页入口）：标题右边加**小间隔 + 文件夹图标 + 灰色工作区名**
   （`IconFolderOpenRegular` + registry 的 `title`；`default-workspace` 显示为「默认工作区」）。
-  每个**工作区相关设置项**的标题旁挂 `WsMark`（灰色文件夹图标，hover「该设置项应用于本工作区」）。
-- **无工作区**（插件详情页入口，root 作用域）：提示词三开关 / 版本标记**隐藏**，提示词正文
-  **只读**且显示内置默认；账户 / 指令白名单**照常可用**。受影响子页面底部居中出现 `WsNeedHint`
-  （文件夹图标 +「在对话中打开设置，以编辑工作区详细设置」）。
+- **无工作区**（插件详情页入口，root 作用域）：标题只显示「MC设置」。
 - **「联网搜索」页**（2026-10-08，标签页排在「调试」**之前**）：**工作区无关**，两态都可用。两组设置：
   ① 「允许联网搜索」开关（`allowWebSearch`，**默认开**）→ MC 模式下是否暴露宿主 `web_search`（**MC+ 不受此开关影响**）；
   ② 「网页抓取」组（布局照「指令白名单」页）：`webFetchEnabled` 开关（**默认关**）；**再下面**是
@@ -96,10 +92,7 @@ DSH 从宿主入口 `dist/index.js` 向上查找包清单，再从根清单的 `
 - **「调试」页**（2026-10-05）：**工作区无关**，两态都可用；目前只有一个「开放助手调试工具」开关
   （`exposeDebugTools`，默认关，落全局 `config.json`），决定是否向助手暴露调试用途的工具。开关**一拨就存**（同「允许所有指令」，失败回滚）。
 
-请求统一走 `withSid()` 带 `sessionId`/`cwd`；服务端 **`resolveWorkspaceCwd` 可空**（不 400、不建档），
-`configView(cwd)` 在无 cwd 时工作区键回 `null`，`agents-md` GET 无 cwd 时只读回 `DEFAULT_AGENTS_MD`。
-🔴 无工作区时**绝不能**把 `null` 喂给 `wsCfgValues` / `memoryRootFor`（后者会兜底到全局
-`stateDir(/memory)` 目录）。
+请求通过 `withSid()` 携带 `sessionId` 或 `cwd`。工作区解析仅为设置标题提供元数据。工作区文件在 MC 会话初始化时建档。
 
 入口细节：**插件详情页**那个按钮（`plugins.detail.actions`）用**受控** `open`/`onClose` 打开模态框；
 会话两入口仍是非受控（`settingsBus`）。**新会话页**按钮只要是 MC/MC+ 就显示，**没选工作区时禁用**
@@ -107,10 +100,6 @@ DSH 从宿主入口 `dist/index.js` 向上查找包清单，再从根清单的 `
 
 🔴 `McSettingsModal` 与 `McConnectModal` 的全屏遮罩统一通过 `react-dom.createPortal` 挂到 `document.body`。
 不要把遮罩直接留在标题栏或输入区插槽中：宿主容器可能带 `overflow`、`transform` 或在交互时重挂载，表现为点击后短暂卡顿但看不到弹窗。
-
-提示词页「注入」区的两个文件名（`RULES.md` / `AGENTS.md`）用 `FileName` 渲染：文件不存在时**斜体灰删除线**
-+ hover「目前没有这个文件」（`data-wc-missing`），但**不禁用**开关——开关始终用于改配置。
-提示词页仅用于查看和管理工作区规则文件。内置片段由宿主侧自动投递。
 
 ## 「连接到MC」按钮 + 弹窗（2026-10-04）
 

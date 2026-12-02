@@ -11,7 +11,7 @@
 - 🧠 **长期记忆**：`<工作区>/.whale-craft/` 文档树，由助理自动维护，保证工作、冒险的可持续性
 - 🖥️ **友好的 UI**：游戏状态条、停止按钮、MC设置，以及一键连接到MC，简单易用
 - 🔒 **账户安全**：支持离线账户、第三方皮肤站账户。凭据写在宿主配置中，AI不会直接拿到，使用类似“凭据管理器”的机制进行操作
-- 📢 **提示词调优**：插件内置提示词，教会AI如何与AI交互，如何存储记忆等，也提供“建出好建筑”的建议、引导。部分提示词还可自由修改
+- 📢 **提示词调优**：插件内置提示词，为游戏交互、记忆管理和建筑提供指导。
 
 > ⚠️ **当前为预览版 `0.2.0-beta.4`**
 >
@@ -88,7 +88,7 @@ dsh plugin --profile web add whale_craft@^0.2.0-beta.4
 | --- | --- | --- |
 | 工具面 | 只提供与MC游戏有关的工具，以及其他必要的工具 |	额外提供标准模式下的所有工具，如运行命令 |
 | 文件工具边界	| 只允许操作工作区下.whale-craft 子目录内的文件 |	允许操作工作区所有文件，权限放开后允许操作所有文件 |
-| 提示词注入 | 内置英文片段，可选注入自定义 RULES.md 与工作区 AGENTS.md | 同左 |
+| 提示词注入 | 内置英文片段，可选注入工作区根目录的 `AGENTS.md` | 同左 |
 | 看门狗 / 长期记忆 / MC设置 |	✓ |	✓ |
 
 除这两个模式外，其他模式不再暴露  MC 游玩相关工具，MC 管理工具除外。
@@ -102,8 +102,8 @@ dsh plugin --profile web add whale_craft@^0.2.0-beta.4
 | 账户元数据         | `$DSH_HOME/whale_craft/accounts.json`                                                                         |
 | 插件日志           | `$DSH_HOME/whale_craft/logs/whale-craft.log`（可用 `MC_LOG` 覆盖）                                            |
 | 会话锁（连服期间） | `$DSH_HOME/whale_craft/.instance.<会话>.json`                                                                 |
-| 记忆 / 提示词      | **`<会话工作区>/.whale-craft/`**：`README.md`（AI 维护的总索引）+ `RULES.md`（行事准则）+ 任意文档/图片等文件 |
-| 按工作区的配置     | `<会话工作区>/.whale-craft/config.json`（提示词三个开关 + 版本标记；对 MC模式 AI **只读**，MC+ 按宿主默认）   |
+| 记忆 | **`<会话工作区>/.whale-craft/`**，包含 AI 维护的 `README.md` 索引及文档、图片等文件 |
+| 工作区配置 | `<会话工作区>/.whale-craft/config.json`。设 `injectWorkspaceAgentsMd` 为 `true` 可额外投递工作区根目录的 `AGENTS.md` |
 
 > 记忆是**按会话工作区**的，与插件装在哪、DSH 装在哪都无关。
 
@@ -162,8 +162,6 @@ CI 跑的就是这两条（`.github/workflows/ci.yml`）：**ubuntu（Node 22 / 
   **图片**。三类都走插件**自己**的抓取（不依赖宿主），**一次请求**；**图片只支持 png / jpeg / gif / webp 四种**（别的格式一律算不支持），
   模型有视觉时直接把图给它看，也可以用 `dist` 参数把它存成文件。
   🔴 抓取**只能访问公网地址**（内网 / 本机 / 本机服务地址一律拒），图片同样；**不支持代理**（宿主有代理配置时也走直连）。
-- 🔴 **行事准则为什么叫 `RULES.md`**（见上）：`AGENTS.md` 会被 DSH 当工作区指令自动注入到任何碰过该目录的会话，
-  与 MC 模式无关 —— 所以这个名字是刻意的。
 - 工具描述与文档目前是**中文**。
 - **能连的 MC 版本取决于依赖里的 `mineflayer`**；想连官方还没支持的新版本，可以自行替换 profile 里的那一份。
 
@@ -194,7 +192,7 @@ players through tool calls to build, survive and finish tasks.
 - 🧠 **Long-term memory** — a document tree under `<workspace>/.whale-craft/`, kept up to date by the agent, so work and adventures continue across sessions.
 - 🖥️ **Friendly UI** — a game status chip, a stop button, MC Settings, and one-click "Connect to MC".
 - 🔒 **Account safety** — offline and third-party (Yggdrasil) accounts. Credentials live in the host config and are never handed to the model directly, via a credential-manager-style flow.
-- 📢 **Tuned prompts** — built-in prompts teach the agent how to interact with the world and how to keep memory, and give advice that guides good builds. Some prompts are freely editable.
+- 📢 **Tuned prompts** — built-in prompts guide gameplay, memory management, and building.
 
 > ⚠️ **Preview release `0.2.0-beta.4`**
 >
@@ -278,7 +276,7 @@ Don't forget to restart DSH.
 | --- | --- | --- |
 | Toolset | Only MC-game tools, plus other necessary tools | Additionally exposes all standard-mode tools, e.g. running commands |
 | File tool boundary | Only files under the workspace's `.whale-craft/` | All files in the workspace (all files once permissions are relaxed) |
-| Prompt injection | RULES.md / version note; workspace `AGENTS.md` optional | The same, plus workspace `AGENTS.md` always injected |
+| Prompt injection | Built-in English segments, with optional injection of the workspace root's `AGENTS.md` | Same |
 | Watchdog / long-term memory / MC Settings | ✓ | ✓ |
 
 Outside these two modes, other modes no longer expose MC-play tools (MC admin tools excepted).
@@ -292,8 +290,8 @@ Outside these two modes, other modes no longer expose MC-play tools (MC admin to
 | Account metadata   | `$DSH_HOME/whale_craft/accounts.json`                                                                         |
 | Plugin log         | `$DSH_HOME/whale_craft/logs/whale-craft.log` (override with `MC_LOG`)                                         |
 | Session lock (while connected) | `$DSH_HOME/whale_craft/.instance.<session>.json`                                                   |
-| Memory / prompts   | **`<workspace>/.whale-craft/`**: `README.md` (the agent's index) + `RULES.md` (conduct) + any docs/images     |
-| Per-workspace settings | `<workspace>/.whale-craft/config.json` (prompt toggles + version marker; **read-only** to the MC-mode agent, host default in MC+) |
+| Memory | **`<workspace>/.whale-craft/`** contains the agent's `README.md` index, documents, and images |
+| Per-workspace settings | Set `injectWorkspaceAgentsMd` to `true` in `<workspace>/.whale-craft/config.json` to also inject the workspace root's `AGENTS.md` |
 
 > Memory is **per workspace** — independent of where the plugin or DSH is installed.
 
@@ -356,8 +354,6 @@ first (`prepublishOnly`) — **a broken tree cannot be published**.
   `.whale-craft/.out/`) and replies with `![description](.whale-craft/.out/x.png)`, which the host renders
   natively (web / desktop / reverse-proxy prefix all work). **There is no external sharing link**; use the
   host's `present` tool for separate non-image deliverables.
-- 🔴 **Why the conduct file is `RULES.md`**: `AGENTS.md` is picked up by DSH as a workspace instruction
-  file and injected into any session that touched that directory, MC or not — so the name is deliberate.
 - Tool descriptions and docs are currently in **Chinese**.
 - **Which MC versions you can connect to depends on the bundled `mineflayer`**; to connect to a version
   the official one doesn't support yet, replace that copy in the profile.

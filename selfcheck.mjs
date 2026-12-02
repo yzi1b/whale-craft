@@ -216,10 +216,6 @@ console.log('\n--- 工具面（share 移除 / present 接入）---')
   console.log(`  ${/const outputPathFor = \(raw, agent\)/.test(idx) && /const modelAcceptsVision = async/.test(idx) ? '✅' : '❌'} mc_map/mc_height 输出布局（dist/reply + 视觉检查）就位`)
   console.log(`  ${!/\/api\/whale-craft|serveSharedFile|expressRootOf|workspaceIdOfCwd|workspaceCwdById/.test(codeOnly) ? '✅' : '❌'} 🔴 文件分享路由/服务/uuid 分享逻辑已删干净`)
   console.log(`  ${/!\[说明\]\(\.whale-craft\/\.out\/x\.png\)/.test(idx) ? '✅' : '❌'} 🔴 图片交付改为回复内嵌本地路径（mc_map / mc_kit_image 描述）`)
-  // 「随版本更新」（用户 2026-09-17）：在"备好记忆目录"那两个时机执行，版本变了才替换
-  console.log(`  ${/syncRulesVersion\(root, PLUGIN_VERSION, \{ follow: workspaceConfigValues\(root\)\.rulesFollowVersion !== false \}\)/.test(idx) ? '✅' : '❌'} 🔴 「随版本更新」挂在"备好记忆目录"时机上（follow 来自**本工作区** config.json，默认开）`)
-  console.log(`  ${/migrateWorkspaceConfig\(root, \{ seed: pluginConfig\.legacyPromptSwitches\(\) \}\)/.test(idx) ? '✅' : '❌'} 🔴 建档/迁移（旧 .rules-version 并入 config.json）**先于**版本同步（否则旧值这轮看不到）`)
-  console.log(`  ${/行事准则已替换为新版本默认内容/.test(idx) ? '✅' : '❌'} 真替换时会写一行日志（便于排查"我的准则怎么变了"）`)
   console.log(`  ${!/read_image \{file_path/.test(codeOnly) ? '✅' : '❌'} 🔴 旧的"用 read_image 发图"提示已清干净（注释里的历史说明不算）`)
 }
 
@@ -590,13 +586,10 @@ console.log('\n--- 状态条停止：只关闭游戏会话并投递结束提示 
   }
 
   // ── 「MC设置」HTTP 接口（锁住 E2E 抓到的真 bug：**DELETE 也带 body，必须读**）──
-  // 🔴 2026-09-16：这组接口现在**必须有带工作区的 sessionId**（用户："没有选中工作区就拒绝设置"）。
-  //    造一个带工作区的会话，下面所有设置调用都自动带上它。
+  // 用带工作区的会话验证设置可读取工作区名称。
   const apiWs = (await import('node:fs')).mkdtempSync((await import('node:path')).join((await import('node:os')).tmpdir(), 'whale-apiws-'))
-  const apiWs2 = (await import('node:fs')).mkdtempSync((await import('node:path')).join((await import('node:os')).tmpdir(), 'whale-apiws2-'))
   const apiAgent = { id: 'sess-API', session: { header: { cwd: apiWs } } }
-  const apiAgent2 = { id: 'sess-API2', session: { header: { cwd: apiWs2 } } }
-  agents2 = { get: (id) => (id === 'sess-API' ? apiAgent : id === 'sess-API2' ? apiAgent2 : undefined) }   // ⚠️ 这是**第二套** ctx 的服务（route2 属于它）
+  agents2 = { get: (id) => (id === 'sess-API' ? apiAgent : undefined) }
   const callApi = async (method, url, payload, sid = 'sess-API') => {
     const rq = new EventEmitter()
     rq.method = method
@@ -616,7 +609,7 @@ console.log('\n--- 状态条停止：只关闭游戏会话并投递结束提示 
     const p = route2.handler(rq, rs); rq.emit('end'); await p
     try { return JSON.parse(rs.body || '{}') } catch { return {} }
   })()
-  console.log(`  ${noSidApi.ok === true && noSidApi.hasWorkspace === false && noSidApi.injectWhaleCraftAgentsMd === null ? '✅' : '❌'} 设置接口不带 sessionId → **无工作区模式**：放行、只回全局项（工作区键为 null）`)
+  console.log(`  ${noSidApi.ok === true && noSidApi.hasWorkspace === false ? '✅' : '❌'} 全局设置可在无工作区时打开`)
   const accApi = await callApi('GET', '/api/mc/accounts')
   if (!accApi.ok) console.log('    [debug] GET /accounts 返回：', JSON.stringify(accApi).slice(0, 240), '| agents 服务：', typeof fakeCtx.agents?.get, '| apiAgent.cwd =', apiAgent.session.header.cwd)
   console.log(`  ${accApi.ok && accApi.accounts?.some((a) => a.name === 'DeepSeek') && accApi.authServers?.some((s) => s.id === 'littleskin') ? '✅' : '❌'} 设置接口 GET /accounts（默认离线账户 + 内置认证服）`)
@@ -639,47 +632,26 @@ console.log('\n--- 状态条停止：只关闭游戏会话并投递结束提示 
   })()
   console.log(`  ${presetRoute.ok === true && Array.isArray(presetRoute.mcModePresets) ? '✅' : '❌'} 🔴 /api/mc/presets 真路由可达（不带 sessionId 也回名单）：${JSON.stringify(presetRoute.mcModePresets ?? presetRoute.error)}`)
   console.log(`  ${!/password|accessToken|clientToken/i.test(JSON.stringify([accApi, srvApi, accNew, cfgApi])) ? '✅' : '❌'} 🔴 设置接口响应里逐字查过：没有凭据字段`)
-  console.log(`  ${typeof cfgApi.allowAllCommands === 'boolean' && typeof cfgApi.injectWorkspaceAgentsMd === 'boolean' ? '✅' : '❌'} 配置接口带上了新开关（allowAllCommands / injectWorkspaceAgentsMd）`)
+  assert.equal(typeof cfgApi.allowAllCommands, 'boolean')
+  assert.doesNotMatch(JSON.stringify(cfgApi), /rulesFollowVersion|injectWhaleCraftAgentsMd|injectWorkspaceAgentsMd|workspaceConfigFile/)
   const cfgPatch = await callApi('PATCH', '/api/mc/config', { allowAllCommands: true })
   console.log(`  ${cfgPatch.ok && cfgPatch.allowAllCommands === true ? '✅' : '❌'} PATCH 打开"允许所有指令"`)
   await callApi('PATCH', '/api/mc/config', { allowAllCommands: false })
-  const md0 = await callApi('GET', '/api/mc/agents-md')
-  console.log(`  ${md0.ok && /行事准则/.test(String(md0.text)) ? '✅' : '❌'} 提示词接口能读准则（source=${md0.source}）`)
-  assert.doesNotMatch(JSON.stringify(md0), /versionPrompt|prompt-segments|<prompt-segment/)
-  console.log(`  ${md0.followVersion === true && typeof md0.pluginVersion === 'string' ? '✅' : '❌'} 提示词接口带「随版本更新」开关与插件版本（follow=${md0.followVersion} v${md0.pluginVersion}）`)
-  const cfgFollow = await callApi('PATCH', '/api/mc/config', { rulesFollowVersion: false })
-  const md3 = await callApi('GET', '/api/mc/agents-md')
-  console.log(`  ${cfgFollow.ok && cfgFollow.rulesFollowVersion === false && md3.followVersion === false ? '✅' : '❌'} PATCH 能关掉「随版本更新」（配置里记着，页面也读得到）`)
-  // 🔴 2026-10-03：三个提示词开关**按工作区**存（<工作区>/.whale-craft/config.json），不再写全局。
-  //    2026-10-08：记忆根没有 env 重定向了，本来就跟着**会话工作区**走。
-  {
-    const { readFileSync: rf } = await import('node:fs')
-    const { join: jn } = await import('node:path')
-    const cfgFollowA = await callApi('PATCH', '/api/mc/config', { rulesFollowVersion: false })
-    const cfgApi2 = await callApi('GET', '/api/mc/config')
-    const wsCfgFile = jn(apiWs, '.whale-craft', 'config.json')
-    let wsCfgRaw = null
-    try { wsCfgRaw = JSON.parse(rf(wsCfgFile, 'utf8')) } catch { wsCfgRaw = null }
-    console.log(`  ${cfgFollowA.ok && wsCfgRaw?.rulesFollowVersion === false && wsCfgRaw?.schema === 1 ? '✅' : '❌'} 🔴 开关落在**本工作区**的 .whale-craft/config.json（schema:1 + rulesFollowVersion:false）`)
-    console.log(`  ${cfgApi2.workspaceConfigFile === wsCfgFile && cfgApi2.rulesFollowVersion === false ? '✅' : '❌'} 配置接口报出工作区配置文件路径并回读新值（${String(cfgApi2.workspaceConfigFile)}）`)
-    const globalRaw = (() => { try { return JSON.parse(rf(cfgApi2.configFile, 'utf8')) } catch { return {} } })()
-    console.log(`  ${globalRaw.rulesFollowVersion === undefined && globalRaw.injectWorkspaceAgentsMd === undefined ? '✅' : '❌'} 🔴 全局 config.json 里不再写这三个键（只留迁移 seed 语义）`)
-    const cfgFollow2 = await callApi('PATCH', '/api/mc/config', { rulesFollowVersion: true, injectWorkspaceAgentsMd: true }, 'sess-API2')
-    const mdWs1 = await callApi('GET', '/api/mc/agents-md')
-    const mdWs2 = await callApi('GET', '/api/mc/agents-md', undefined, 'sess-API2')
-    console.log(`  ${cfgFollow2.ok && cfgFollow2.injectWorkspaceAgentsMd === true && mdWs1.followVersion === false && mdWs2.followVersion === true ? '✅' : '❌'} 🔴 两个工作区互不影响（A 关随版本更新 / B 开 + 额外注入工作区 AGENTS.md）`)
-    let wsCfgA2 = null
-    let wsCfgB = null
-    try { wsCfgA2 = JSON.parse(rf(wsCfgFile, 'utf8')) } catch {}
-    try { wsCfgB = JSON.parse(rf(jn(apiWs2, '.whale-craft', 'config.json'), 'utf8')) } catch {}
-    console.log(`  ${wsCfgB?.injectWorkspaceAgentsMd === true && wsCfgA2?.injectWorkspaceAgentsMd === undefined ? '✅' : '❌'} 🔴 B 的注入开关没有串到 A（文件级隔离）`)
-  }
-  const mdPut = await callApi('PUT', '/api/mc/agents-md', { text: '# 自检临时准则' })
-  const md1 = await callApi('GET', '/api/mc/agents-md')
-  console.log(`  ${mdPut.ok && md1.source === 'custom' && /自检临时准则/.test(md1.text) ? '✅' : '❌'} PUT 保存自定义准则后立刻生效`)
-  const mdDel = await callApi('DELETE', '/api/mc/agents-md')
-  const md2 = await callApi('GET', '/api/mc/agents-md')
-  console.log(`  ${mdDel.ok && md2.source === 'default' ? '✅' : '❌'} DELETE 恢复默认（回到打包那份）`)
+  const { mkdirSync, readFileSync, writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const workspaceRoot = join(apiWs, '.whale-craft')
+  mkdirSync(workspaceRoot)
+  const configFile = join(workspaceRoot, 'config.json')
+  const workspaceConfig = '{"schema":1,"rulesFollowVersion":false,"injectWorkspaceAgentsMd":true}\n'
+  writeFileSync(configFile, workspaceConfig)
+  const updated = await callApi('PATCH', '/api/mc/config', {
+    allowAllCommands: false, rulesFollowVersion: true, injectWorkspaceAgentsMd: false,
+  })
+  assert.equal(updated.ok, true)
+  assert.equal(updated.hasWorkspace, true)
+  assert.doesNotMatch(JSON.stringify(updated), /rulesFollowVersion|injectWhaleCraftAgentsMd|injectWorkspaceAgentsMd|workspaceConfigFile/)
+  assert.equal(readFileSync(configFile, 'utf8'), workspaceConfig)
+  console.log('  ✅ MC 设置只处理全局选项，工作区规则配置保持原值')
 }
 
 // McBot.disconnect 单元验证：**先优雅退出，走不掉才强断**
@@ -1042,8 +1014,8 @@ console.log('\n--- 文件系统操作（mc_kit_fs）---')
   const dotErr = (() => { try { fsops.resolveTarget(root, base, 'a/.'); return '' } catch (e) { return e.message } })()
   console.log(`  ${/\/\./.test(dotErr) ? '✅' : '❌'} 末尾 "/." 被拒`)
 
-  writeFileSync(R('RULES.md'), 'x')
-  console.log(`  ${fsops.forbiddenReason(root, R('RULES.md')) ? '✅' : '❌'} 受保护文件（根级 RULES.md）不可删改`)
+  writeFileSync(R('AGENTS.md'), 'x')
+  console.log(`  ${fsops.forbiddenReason(root, R('AGENTS.md')) ? '✅' : '❌'} 受保护文件（根级 AGENTS.md）不可删改`)
   mkdirSync(R('_global'), { recursive: true })
   writeFileSync(R('_global/config.json'), '{}')
   console.log(`  ${fsops.forbiddenReason(root, R('_global/config.json')) === null ? '✅' : '❌'} 嵌套的 _global/config.json 不误伤`)
@@ -1060,8 +1032,8 @@ console.log('\n--- 文件系统操作（mc_kit_fs）---')
   console.log(`  ${readFileSync(join(base, 'ws', 'notes', 'b.md'), 'utf8') === 'hi\n' ? '✅' : '❌'} 工具层 copy（相对工作区根）`)
   const delOut = await tool.execute({ action: 'delete', path: 'E:\\definitely\\outside' }, ex).then(() => null).catch((e) => e.message)
   console.log(`  ${/工作区|路径必须/.test(String(delOut)) ? '✅' : '❌'} 工具层：工作区之外拒删`)
-  writeFileSync(join(base, 'RULES.md'), 'x')
-  const delProt = await tool.execute({ action: 'delete', path: 'RULES.md' }, ex).then(() => null).catch((e) => e.message)
+  writeFileSync(join(base, 'AGENTS.md'), 'x')
+  const delProt = await tool.execute({ action: 'delete', path: 'AGENTS.md' }, ex).then(() => null).catch((e) => e.message)
   console.log(`  ${/不可删改/.test(String(delProt)) ? '✅' : '❌'} 工具层：受保护文件拒删`)
 
   // to 以分隔符结尾 → 放进目录（修复 "copy x.md → dir/ 得到文件 dir"）
@@ -1119,8 +1091,8 @@ console.log('\n--- 文件系统操作（mc_kit_fs）---')
 
   // 大小写不敏感（Windows）
   if (process.platform === 'win32') {
-    const ci = await tool.execute({ action: 'delete', path: 'RULES.MD' }, ex).then(() => null).catch((e) => e.message)
-    console.log(`  ${/不可删改/.test(String(ci)) ? '✅' : '❌'} 🔴 守卫/保护大小写不敏感（RULES.MD 也挡住）`)
+    const ci = await tool.execute({ action: 'delete', path: 'AGENTS.MD' }, ex).then(() => null).catch((e) => e.message)
+    console.log(`  ${/不可删改/.test(String(ci)) ? '✅' : '❌'} 受保护文件名大小写不敏感`)
   }
 }
 
@@ -1486,7 +1458,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
   console.log(`  ${otherTool === undefined ? '✅' : '❌'} guard 只管管理工具，不影响 mc_status 等游戏工具`)
 
   // guard 硬化：MC 模式不许用文件工具绕去读凭据 / 碰记忆文件夹以外的任何文件；
-  // 受保护文件（RULES.md / AGENTS.md / config.json）**可读不可写**（用户 2026-10-03 定）
+  // AGENTS.md 和 config.json 可读不可写。
   const memRoot = join(checkWs, '.whale-craft')
   const callGuard = (spec) => guards.map((g) => { try { return g(spec) } catch { return undefined } }).find(Boolean)
   const mcGuardAgent = { id: 'sess-MC', ctx: mcCtxObj, session: { header: { cwd: checkWs } } }
@@ -1496,15 +1468,14 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
   console.log(`  ${secretsRead ? '✅' : '❌'} MC 模式读 secrets/ 明文凭据备忘也被拒：${String(secretsRead).slice(0, 28)}`)
   const credFsCopy = callGuard({ name: 'mc_kit_fs', arguments: { action: 'copy', from: 'C:\\Users\\x\\.dsh\\.credentials.yaml', to: 'x' }, agent: mcGuardAgent })
   console.log(`  ${credFsCopy ? '✅' : '❌'} 🔴 mc_kit_fs 碰凭据（copy）也被拒：${String(credFsCopy).slice(0, 24)}`)
-  const mdRead = callGuard({ name: 'read', arguments: { path: 'RULES.md' }, agent: mcGuardAgent })
-  console.log(`  ${mdRead === undefined ? '✅' : '❌'} 🔴 受保护文件 RULES.md **可读**（guard 放行 —— 可读不可写）`)
+  const mdRead = callGuard({ name: 'read', arguments: { path: 'AGENTS.md' }, agent: mcGuardAgent })
+  console.log(`  ${mdRead === undefined ? '✅' : '❌'} 受保护文件 AGENTS.md 可读`)
   const protectedWrites = [
-    ['write', { path: 'RULES.md', content: '改' }],
     ['write', { path: 'AGENTS.md', content: '改' }],
     ['edit', { path: 'config.json' }],
     ['edit', { path: join(memRoot, 'config.json') }],
     ['edit', { path: 'AGENTS.md' }],
-    ['mc_kit_fs', { action: 'delete', path: 'RULES.md' }],
+    ['mc_kit_fs', { action: 'delete', path: 'AGENTS.md' }],
     ['mc_kit_fs', { action: 'make_dir', path: 'config.json' }],
   ]
   const missedWrites = protectedWrites.filter(([name, args]) => callGuard({ name, arguments: args, agent: mcGuardAgent }) === undefined)
@@ -1591,7 +1562,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     const plusCred = callGuard({ name: 'read', arguments: { path: 'C:\\Users\\x\\.dsh\\.credentials.yaml' }, agent: plusAgent })
     const plusSecrets = callGuard({ name: 'read', arguments: { path: 'E:\\x\\secrets\\note.md' }, agent: plusAgent })
     console.log(`  ${plusCred && plusSecrets ? '✅' : '❌'} MC+ 仍然拒读凭据 / secrets（凭据不变式对两种 MC 模式都生效）`)
-    const plusProtected = callGuard({ name: 'write', arguments: { path: 'RULES.md', content: 'x' }, agent: plusAgent })
+    const plusProtected = callGuard({ name: 'write', arguments: { path: 'AGENTS.md', content: 'x' }, agent: plusAgent })
     const plusPresent = callGuard({ name: 'present', arguments: { files: [{ path: 'E:\\x\\y.png' }] }, agent: plusAgent })
     console.log(`  ${plusProtected === undefined && plusPresent === undefined ? '✅' : '❌'} MC+ 的受保护文件/present **按宿主默认**（插件不再加只读/工作区 guard）`)
     const plusMc = callGuard({ name: 'mc_status', agent: plusAgent })
@@ -2063,49 +2034,34 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     const seedAgent = { id: 'sess-SEED', session: mkSession2(ws), ctx: makeAgentCtx('minecraft'), inbox: mkInbox() }
     fire('agent/created', seedAgent)
     const wsRoot = join(ws, '.whale-craft')
-    const wsAgents = join(wsRoot, 'RULES.md')
     const wsReadme = join(wsRoot, 'README.md')
-    console.log(`  ${existsSync(wsRoot) ? '✅' : '❌'} 初始化就建出 <工作区>/.whale-craft/（${wsRoot}）`)
-    console.log(`  ${existsSync(wsAgents) ? '✅' : '❌'} 顺手把 RULES.md 建出来（「提示词」页编辑的就是它）`)
-    console.log(`  ${existsSync(wsReadme) ? '✅' : '❌'} README.md 不存在则写入默认骨架`)
-    const seeded = existsSync(wsAgents) ? readFileSync(wsAgents, 'utf8') : ''
-    console.log(`  ${/Whale Craft 行事准则/.test(seeded) && /mc_capabilities/.test(seeded) ? '✅' : '❌'} 建出来的 RULES.md = 内置默认全文（${seeded.length} 字）`)
-    // 🔴 2026-10-03：同一时机也备好工作区 config.json（schema:1 + 版本同步落进去）
-    const wsCfgPath0 = join(wsRoot, 'config.json')
-    const wsCfg0 = existsSync(wsCfgPath0) ? JSON.parse(readFileSync(wsCfgPath0, 'utf8')) : null
-    console.log(`  ${wsCfg0?.schema === 1 && typeof wsCfg0.rulesVersion === 'string' && wsCfg0.rulesVersion.length > 0 ? '✅' : '❌'} 🔴 同时建出工作区 config.json（schema:1 + rulesVersion=当前版本）`)
-    writeFileSync(wsAgents, 'Master 手工改过的内容\n', 'utf8')
-    fire('agent/session-start', seedAgent)
-    console.log(`  ${/Master 手工改过的内容/.test(readFileSync(wsAgents, 'utf8')) ? '✅' : '❌'} 已存在的 RULES.md 不会被初始化覆盖`)
-    const customNotices = (await preStepMessages(seedAgent)).filter((m) => m.source?.kind === 'plugin:whale_craft')
-    assert.equal(customNotices.length, 2)
-    assert.match(customNotices[0].content[0].text, /Master 手工改过的内容/)
-    assert.equal(customNotices[1].source.type, 'prompt-segment')
-    // 缺失的 RULES.md 恢复默认文件，模型收到内置片段。
-    const { unlinkSync } = await import('node:fs')
-    unlinkSync(wsAgents)
-    const seedAgent2 = { id: 'sess-SEED2', session: mkSession2(ws), ctx: makeAgentCtx('minecraft'), inbox: mkInbox() }
-    fire('agent/created', seedAgent2)
-    const rebuiltBody = ((await preStepMessages(seedAgent2)).filter((m) => m?.source?.kind === 'plugin:whale_craft')[0]?.content ?? [])
-      .map((c) => c.text ?? '').join('')
-    console.log(`  ${existsSync(wsAgents) ? '✅' : '❌'} 投递时发现文件不在 → **重建**了文件`)
-    assert.match(rebuiltBody, /<prompt-segment/)
+    assert.equal(existsSync(wsReadme), true)
+    assert.deepEqual(JSON.parse(readFileSync(join(wsRoot, 'config.json'), 'utf8')), { schema: 1 })
+    assert.equal(existsSync(join(wsRoot, 'RULES.md')), false)
 
-    // 🔴 2026-10-03 迁移走完整 ensure 流程：旧 `.rules-version` 并入 config.json 后删除；
-    //    版本=当前（from==to）时不动 RULES.md（版本不同要替换的语义由上面的单元用例覆盖）
+    const oldRules = 'Legacy instructions mention AGENTS.md.\n'
+    const oldConfig = '{"schema":1,"injectWorkspaceAgentsMd":true,"injectWhaleCraftAgentsMd":true,"rulesVersion":"1.0.0"}\n'
+    writeFileSync(join(wsRoot, 'RULES.md'), oldRules, 'utf8')
+    writeFileSync(join(wsRoot, '.rules-version'), '1.0.0\n', 'utf8')
+    writeFileSync(join(wsRoot, 'config.json'), oldConfig, 'utf8')
+    writeFileSync(join(ws, 'AGENTS.md'), 'Workspace instruction\n', 'utf8')
+    seedAgent.session.append('user/message', {
+      source: { kind: 'plugin:whale_craft', form: 'notice' },
+      content: [{ type: 'text', text: 'Instructions from: .whale-craft/RULES.md\n\n' + oldRules }],
+    })
+    fire('agent/session-start', seedAgent)
+    const notices = (await preStepMessages(seedAgent)).filter((m) => m.source?.kind === 'plugin:whale_craft')
+    assert.equal(notices.length, 2)
+    assert.match(notices[0].content[0].text, /^Instructions from: AGENTS\.md\n\nWorkspace instruction$/)
+    assert.equal(notices[1].source.type, 'prompt-segment')
+    assert.ok(!notices.some((m) => m.content[0].text.includes(oldRules.trim())))
+    assert.equal(readFileSync(join(wsRoot, 'RULES.md'), 'utf8'), oldRules)
+    assert.equal(readFileSync(join(wsRoot, 'config.json'), 'utf8'), oldConfig)
+    assert.equal(readFileSync(join(wsRoot, '.rules-version'), 'utf8'), '1.0.0\n')
+    console.log('  ✅ 已退役的规则文件与版本标记留在磁盘，模型收到工作区 AGENTS.md 和内置片段')
+
     {
       const { mkdirSync, renameSync } = await import('node:fs')
-      const wsMig = mkdtempSync(join(tmpdir(), 'whale-wsmig-'))
-      mkdirSync(join(wsMig, '.whale-craft'), { recursive: true })
-      writeFileSync(join(wsMig, '.whale-craft', 'RULES.md'), '# 老工作区自定义准则\n', 'utf8')
-      const curVer = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
-      writeFileSync(join(wsMig, '.whale-craft', '.rules-version'), curVer + '\n', 'utf8')
-      const migAgent = { id: 'sess-MIG', session: mkSession2(wsMig), ctx: makeAgentCtx('minecraft'), inbox: mkInbox() }
-      fire('agent/created', migAgent)
-      const migCfg = JSON.parse(readFileSync(join(wsMig, '.whale-craft', 'config.json'), 'utf8'))
-      console.log(`  ${migCfg.rulesVersion === curVer && !existsSync(join(wsMig, '.whale-craft', '.rules-version')) ? '✅' : '❌'} 🔴 旧 .rules-version 已迁入 config.json 并删除（完整 ensure 流程）`)
-      console.log(`  ${/老工作区自定义准则/.test(readFileSync(join(wsMig, '.whale-craft', 'RULES.md'), 'utf8')) ? '✅' : '❌'} 版本一致 → 迁移不动既有 RULES.md`)
-
       // 🔴 migrateWorkspaceState 判别：按工作区的**新格式** config.json 不该被当 ≤0.3.x 遗留搬走
       const stateCfg = join(process.env.WHALE_CRAFT_DIR, 'config.json')
       const stateBak = stateCfg + '.selfcheck-bak'
@@ -2125,13 +2081,12 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
       }
     }
 
-    // 🔴 用户 2026-09-16 改的**时机**：不是"启动时对每个会话建"，而是
-    //    ① 首次发起 MC 模式会话 ② 点开「MC设置」——**别的时候（比如普通会话）不许建**。
+    // 只有 MC 模式会话初始化记忆目录。
     const ws2 = mkdtempSync(join(tmpdir(), 'whale-ws2-'))
     const plainWithWs = { id: 'sess-PLAINWS', session: { header: { cwd: ws2 } }, ctx: makeAgentCtx('standard') }
     fire('agent/created', plainWithWs)
     fire('agent/session-start', plainWithWs)
-    console.log(`  ${!existsSync(join(ws2, '.whale-craft')) ? '✅' : '❌'} 🔴 普通会话**不会**被建 .whale-craft/（时机：只在 MC 模式会话/点开设置）`)
+    console.log(`  ${!existsSync(join(ws2, '.whale-craft')) ? '✅' : '❌'} 普通会话不会创建 .whale-craft/`)
 
     // 🔴 没有选中工作区 → **拒绝发起 MC 模式会话**（不套隔离、不建文件）
     // ⚠️ `noWs` 在**块外**声明（见下面那条 `let noWs`）：`/api/mc/mode` 的 agent 替身要在闭包里引用它，
@@ -2179,13 +2134,7 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
   console.log(`  ${liveMc.mcMode === true ? '✅' : '❌'} 有 agent 服务时现场判定（不是只看历史记录）`)
   console.log(`  ${afterSwitch.mcMode === false ? '✅' : '❌'} 🔴 模式切成普通后立刻变 false（按钮不会残留）`)
 
-  /* ⑨ 🔴 用户 2026-09-16："没有选中工作区，则拒绝发起 MC 模式会话**和设置**"。
-   *    · 设置接口：没有 sessionId / 会话没有工作区 → **400 拒绝**（这条没变）
-   *    · 有工作区 → 放行，并且**在这个时机**把该工作区的 `.whale-craft/` 备好（"点开设置即建"）。
-   *
-   *    🔴 2026-09-18 用户改口径：**有没有工作区，只要新对话选中了 MC 模式就显示按钮**，
-   *       工作区改到**点按钮那一刻**检查。所以模式接口**不再**把 mcMode 压成 false
-   *       （那正是前端藏入口的依据），改成额外报 `hasWorkspace` + `diag.reason='no-workspace'`。 */
+  // 模式接口独立返回 preset 判定和工作区状态，供新会话入口门控。
   const modeNoWs = await callMc('/api/mc/mode?sessionId=sess-NOWS')
   console.log(`  ${modeNoWs.mcMode === true ? '✅' : '❌'} 🔴 没工作区的 MC 会话：mcMode 仍为 **true**（入口照常显示，不再藏按钮）`)
   console.log(`  ${modeNoWs.hasWorkspace === false ? '✅' : '❌'} 同时报出 hasWorkspace=false（前端点击时据此提示"先选工作区"）`)
@@ -2210,16 +2159,16 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
   const noWsAgent2 = { id: 'sess-NOWS', session: { header: {} }, ctx: makeAgentCtx('minecraft') }   // 有 MC preset、没工作区
   fakeCtx.agents = { get: (id) => (id === 'sess-NOWS' ? noWsAgent2 : undefined) }
   const noWsCfg = await callMc2('GET', '/api/mc/config?sessionId=sess-NOWS')
-  console.log(`  ${noWsCfg.json?.ok === true && noWsCfg.json?.hasWorkspace === false ? '✅' : '❌'} 会话没工作区 → 无工作区模式（放行；工作区键为 null）`)
+  console.log(`  ${noWsCfg.json?.ok === true && noWsCfg.json?.hasWorkspace === false ? '✅' : '❌'} 会话没工作区时仍可读取全局设置`)
 
-  // 反面：有工作区 → 放行，并且**在这个时机**把 `.whale-craft/` 备好（"点开设置即建"）
+  // 设置只解析工作区名称，MC 会话初始化负责建档。
   const ws3 = (await import('node:fs')).mkdtempSync(join((await import('node:os')).tmpdir(), 'whale-ws3-'))
   const wsAgent = { id: 'sess-WSOK', session: { header: { cwd: ws3 } }, ctx: makeAgentCtx('minecraft') }
   fakeCtx.agents = { get: (id) => (id === 'sess-WSOK' ? wsAgent : id === 'sess-NOWS' ? noWsAgent2 : undefined) }
   const okCfg = await callMc2('GET', '/api/mc/config?sessionId=sess-WSOK')
-  console.log(`  ${okCfg.json?.ok === true ? '✅' : '❌'} 有工作区 → 设置接口放行`)
-  console.log(`  ${(await import('node:fs')).existsSync((await import('node:path')).join(ws3, '.whale-craft', 'RULES.md')) ? '✅' : '❌'} 🔴 **点开设置**这个时机就把该工作区的 .whale-craft/RULES.md 备好了`)
-  console.log(`  ${(await import('node:fs')).existsSync((await import('node:path')).join(ws3, '.whale-craft', 'config.json')) ? '✅' : '❌'} 🔴 工作区 config.json 也在这个时机备好（两个时机 = 首次 MC 会话 / 点开设置）`)
+  assert.equal(okCfg.json?.hasWorkspace, true)
+  const { existsSync } = await import('node:fs')
+  assert.equal(existsSync(join(ws3, '.whale-craft')), false)
 
   // 🔴 2026-09-16 真机反馈："新对话还没开始（服务端还没这个会话），可工作区明明选了"——
   //    所以允许客户端**直接报工作区**（只认绝对路径 + 真实存在的目录）。
@@ -2231,10 +2180,12 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
   const hintGone = await callMc2('GET', '/api/mc/config?sessionId=sess-UNKNOWN&cwd=' + encodeURIComponent((await import('node:path')).join((await import('node:os')).tmpdir(), 'definitely-not-here-xyz')))
   console.log(`  ${hintGone.json?.ok === true && hintGone.json?.hasWorkspace === false ? '✅' : '❌'} 报的目录不存在 → 不认（当没工作区）`)
 
-  // 无工作区模式（从插件菜单打开设置）：提示词只读回默认
-  const nowsMd = await callMc2('GET', '/api/mc/agents-md')
-  console.log(`  ${nowsMd.json?.ok === true && nowsMd.json?.readOnly === true && nowsMd.json?.hasWorkspace === false && typeof nowsMd.json?.text === 'string' && nowsMd.json.text.length > 0 && nowsMd.json?.rulesVersion === null ? '✅' : '❌'} 无工作区 → 提示词**只读**返回内置默认（readOnly / rulesVersion=null）`)
-  assert.doesNotMatch(JSON.stringify(nowsMd.json), /versionPrompt|prompt-segments|<prompt-segment/)
+  for (const method of ['GET', 'PUT', 'DELETE']) {
+    const removed = await callMc2(method, '/api/mc/agents-md?sessionId=sess-WSOK')
+    assert.equal(removed.status, 404)
+  }
+  assert.equal(existsSync(join(ws3, '.whale-craft')), false)
+  console.log('  ✅ 旧提示词设置接口返回 404，打开设置不创建工作区规则文件')
 }
 
 // ── MC账户体系（元数据 / 凭据分离；LLM 只能看基本信息）──
@@ -2337,183 +2288,33 @@ console.log('\n--- MC账户：账户库 / 凭据隔离 / 工具 ---')
   console.log(`  ${/没有这个账户/.test(String(ghost)) ? '✅' : '❌'} mc_connect 指名不存在的账户报错清晰`)
 }
 
-// ── 行事准则 RULES.md / 新开关 / 边界信息工具 ──
-console.log('\n--- 行事准则 RULES.md / 新开关 / 边界信息 ---')
+// ── 工作区配置与边界信息工具 ──
+console.log('\n--- 工作区配置与边界信息 ---')
 {
-  const { DEFAULT_AGENTS_MD, agentsMdPath, readAgentsMd, writeAgentsMd, resetAgentsMd } = await import('./src/agentsmd.mjs')
-  const { mkdtempSync } = await import('node:fs')
+  const { mkdtempSync, readFileSync, writeFileSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
+  const { PluginConfig } = await import('./src/config.mjs')
+  const { isWsConfigData, migrate, values, wsConfigPath } = await import('./src/wsconfig.mjs')
+  const makeWorkspace = () => mkdtempSync(join(tmpdir(), 'whale-workspace-config-'))
+  const oldGlobal = makeWorkspace()
+  writeFileSync(join(oldGlobal, 'config.json'),
+    '{"ensureMcPreset":false,"injectWorkspaceAgentsMd":true,"rulesFollowVersion":false,"injectWhaleCraftAgentsMd":true}', 'utf8')
+  const config = new PluginConfig(oldGlobal)
+  const first = makeWorkspace()
+  assert.equal(migrate(first, { injectWorkspaceAgentsMd: config.legacyWorkspaceAgentsMd() }).created, true)
+  assert.deepEqual(JSON.parse(readFileSync(wsConfigPath(first), 'utf8')), { schema: 1, injectWorkspaceAgentsMd: true })
+  assert.equal(migrate(first, { injectWorkspaceAgentsMd: false }).created, false)
+  assert.deepEqual(values(first), { injectWorkspaceAgentsMd: true })
+  assert.ok(!('ensureMcPreset' in config.data))
+  assert.ok(isWsConfigData({ rulesVersion: '1.0.0' }), '旧工作区配置不能误搬到全局')
 
-  console.log(`  ${/Whale Craft 行事准则/.test(DEFAULT_AGENTS_MD) && /DeepSeek/.test(DEFAULT_AGENTS_MD) && /Master/.test(DEFAULT_AGENTS_MD) ? '✅' : '❌'} 默认准则像样（标题 / 称呼都在）`)
-  console.log(`  ${/mc_accounts/.test(DEFAULT_AGENTS_MD) && /mc_capabilities/.test(DEFAULT_AGENTS_MD) && /mc_watchdog_queue/.test(DEFAULT_AGENTS_MD) && /README\.md/.test(DEFAULT_AGENTS_MD) ? '✅' : '❌'} 默认准则里的关键工具/索引名都在`)
-  console.log(`  ${!/xxx/.test(DEFAULT_AGENTS_MD) ? '✅' : '❌'} 草稿里的 "xxx" 占位符已全部替换`)
-  // 🔴 凭据边界：默认准则**不得**再指路到明文凭据文件、也不得出现已删除的连接参数
-  console.log(`  ${!/mc-servers\.md/.test(DEFAULT_AGENTS_MD) ? '✅' : '❌'} 默认准则不再指路 .agent-docs/mc-servers.md（那里曾有明文密码）`)
-  console.log(`  ${!/authPass|authUrl|authUser/.test(DEFAULT_AGENTS_MD) ? '✅' : '❌'} 默认准则不含已删除的 mc_connect 凭据参数`)
-  console.log(`  ${/重新登录或刷新/.test(DEFAULT_AGENTS_MD) ? '✅' : '❌'} 「进入服务器」在登录失败时引导用户重新登录 / 刷新`)
-  {
-    const secs = ['宗旨', '称呼', '记忆', '兼容性', '进入服务器', '看门狗', '聊天', '建筑须知', '其他']
-    const missing = secs.filter((s) => !DEFAULT_AGENTS_MD.includes(`## ${s}`))
-    console.log(`  ${missing.length === 0 ? '✅' : '❌'} 🔴 九个分节都在（缺：${missing.join('、') || '无'}）`)
-    const steps = ['mc_accounts', 'mc_lan', 'mc_ping', 'mc_connect']
-    const lackSteps = steps.filter((k) => !DEFAULT_AGENTS_MD.includes(k))
-    console.log(`  ${lackSteps.length === 0 ? '✅' : '❌'} 🔴「进入服务器」用到 mc_accounts / mc_lan / mc_ping / mc_connect（缺：${lackSteps.join('、') || '无'}）`)
-    const house = ['环境', 'NBT', '楼梯', '复盘', '功能性']
-    const lack = house.filter((k) => !DEFAULT_AGENTS_MD.includes(k))
-    console.log(`  ${lack.length === 0 ? '✅' : '❌'} 🔴「建筑须知」讲到了关键点（环境协调 / 方块属性与 NBT / 多部分方块 / 细节 / 复盘；缺：${lack.join('、') || '无'}）`)
-    const houseNew = ['先将建筑大体结构完成', '每阶段完成要给用户响应', '建造完成后，需要复盘']
-    const lack2 = houseNew.filter((k) => !DEFAULT_AGENTS_MD.includes(k))
-    console.log(`  ${lack2.length === 0 ? '✅' : '❌'} 🔴「建筑须知」补的三条也在（先大体结构 / 每阶段回话 / 完工复盘；缺：${lack2.join('、') || '无'}）`)
-    console.log(`  ${/第一时间回复/.test(DEFAULT_AGENTS_MD) ? '✅' : '❌'} 「聊天」有"第一时间回复用户"`)
-  }
-
-  const dir = mkdtempSync(join(tmpdir(), 'whale-md-'))
-  console.log(`  ${readAgentsMd(dir).source === 'default' ? '✅' : '❌'} 没有自定义文件时用默认`)
-  writeAgentsMd(dir, '# 我的准则\n\n- 一句话')
-  const custom = readAgentsMd(dir)
-  console.log(`  ${custom.source === 'custom' && /我的准则/.test(custom.text) ? '✅' : '❌'} 写入后读回自定义版（${agentsMdPath(dir).split(/[\\/]/).pop()}）`)
-  resetAgentsMd(dir)
-  // 🔴 2026-09-16 用户纠正："AGENTS.md 就是单纯地编辑这个文件" →
-  //    恢复默认 = 把**默认内容写回文件**（不是删掉文件让代码兜底）；source 由内容判定。
-  const { existsSync: existsSyncMd, readFileSync: readFileSyncMd } = await import('node:fs')
-  const backDefault = readAgentsMd(dir)
-  console.log(`  ${existsSyncMd(agentsMdPath(dir)) && backDefault.source === 'default' ? '✅' : '❌'} 「恢复默认」= 把默认写回文件（文件仍在，source 按内容判定）`)
-  console.log(`  ${backDefault.text === DEFAULT_AGENTS_MD ? '✅' : '❌'} 恢复后的内容逐字等于内置默认（${backDefault.text.length} 字）`)
-  const emptyDir = mkdtempSync(join(tmpdir(), 'whale-md-none-'))
-  const noFile = readAgentsMd(emptyDir)
-  console.log(`  ${noFile.source === 'default' && noFile.text.length > 100 ? '✅' : '❌'} 文件不存在时也返回默认**全文**（绝不返回空串 → 提示词不会因此消失）`)
-  writeAgentsMd(dir, DEFAULT_AGENTS_MD)
-  console.log(`  ${readAgentsMd(dir).source === 'default' ? '✅' : '❌'} 就算文件在、只要内容等于默认 → 仍算"默认版"（标签不说谎）`)
-  writeAgentsMd(dir, '# 我的准则\n\n- 一句话')
-  console.log(`  ${readAgentsMd(dir).source === 'custom' ? '✅' : '❌'} 改过内容 → 算"自定义版"`)
-  const tooBig = await Promise.resolve().then(() => writeAgentsMd(dir, 'x'.repeat(200 * 1024))).catch((e) => e.message)
-  console.log(`  ${/太大/.test(String(tooBig)) ? '✅' : '❌'} 超大内容被拒`)
-  // 受保护文件的统一判定（src/protected.mjs）：RULES.md / AGENTS.md / config.json
-  {
-    const { isProtectedPathArg, isProtectedName } = await import('./src/protected.mjs')
-    console.log(`  ${isProtectedPathArg('E:\\x\\.whale-craft\\AGENTS.md') && isProtectedPathArg('E:/x/whale_craft/RULES.md') && isProtectedPathArg('config.json') && !isProtectedPathArg('E:/x/README.md') ? '✅' : '❌'} 受保护判定认得本文件（含老名/裸名/config.json）、不误伤别的`)
-    console.log(`  ${isProtectedName('RULES.md') && isProtectedName('Config.JSON') && isProtectedName('agents.md') && !isProtectedName('_global') ? '✅' : '❌'} 受保护文件名大小写不敏感`)
-    console.log(`  ${!isProtectedPathArg('_global/config.json') && !isProtectedPathArg('notes/RULES.md') && !isProtectedPathArg('') ? '✅' : '❌'} 嵌套的记忆文件（_global/config.json）不算受保护，照常可读写`)
-  }
-
-  /* 🔴 改名（2026-09-16 致命 bug）：行事准则从 `.whale-craft/AGENTS.md` → `.whale-craft/RULES.md`。
-   *    原因：宿主的 agent-instructions 把 `AGENTS.md` 当候选指令文件 —— 任何会话只要 read/write/edit 过
-   *    `.whale-craft/` 下的文件，宿主就把那份当**工作区指令**注入（非 MC 会话也被污染、MC 会话投两遍、
-   *    而且我们的注入开关关不掉它）。新名字不在宿主候选里，注入只剩我们这一条通道。 */
-  {
-    const { mkdtempSync: mkTmp, writeFileSync: writeTmp, existsSync: ex, readFileSync: rd } = await import('node:fs')
-    const { tmpdir: td } = await import('node:os')
-    const { join: jn } = await import('node:path')
-    const { agentsMdPath: aPath, legacyAgentsMdPath: lPath, migrateLegacyAgentsMd } = await import('./src/agentsmd.mjs')
-    const { isProtectedPathArg: isIt } = await import('./src/protected.mjs')
-
-    console.log(`  ${aPath('/d').endsWith('RULES.md') && !aPath('/d').endsWith('AGENTS.md') ? '✅' : '❌'} 存储文件名是 RULES.md：${aPath('/d')}`)
-    console.log(`  ${isIt('E:/x/.whale-craft/RULES.md') && isIt('E:\\x\\.whale-craft\\RULES.md') && isIt('RULES.md') ? '✅' : '❌'} 守卫认得新名字（绝对/Windows/裸名）`)
-    console.log(`  ${isIt('E:/x/.whale-craft/AGENTS.md') && isIt('AGENTS.md') ? '✅' : '❌'} 🔴 守卫**也认老名字**（迁移前/用户手放的都要挡住，否则 AI 又造出一个宿主会认的文件）`)
-    console.log(`  ${!isIt('E:/x/.whale-craft/README.md') && !isIt('E:/x/.whale-craft/my-notes.md') ? '✅' : '❌'} 不误伤 README.md / 别的记忆文件`)
-
-    // 迁移：老文件在、新文件不在 → 内容搬过去 + 老文件改名备份
-    const d1 = mkTmp(jn(td(), 'whale-rules-mig1-'))
-    writeTmp(jn(d1, 'AGENTS.md'), '# 我自己写的准则\n\n- 一条\n', 'utf8')
-    const m1 = migrateLegacyAgentsMd(d1)
-    console.log(`  ${m1.migrated && ex(aPath(d1)) && rd(aPath(d1), 'utf8').includes('我自己写的准则') ? '✅' : '❌'} 迁移：老 AGENTS.md 的内容搬进 RULES.md`)
-    console.log(`  ${!ex(lPath(d1)) && ex(m1.backup ?? '') ? '✅' : '❌'} 🔴 老文件名**被改名为带时间戳的备份**（它只要还在，宿主就还会把它当工作区指令注入）`)
-    console.log(`  ${migrateLegacyAgentsMd(d1).migrated === false ? '✅' : '❌'} 迁移是幂等的（第二次什么都不做）`)
-
-    // 两个都在 → 以新文件为准，老文件照样备份改名
-    const d2 = mkTmp(jn(td(), 'whale-rules-mig2-'))
-    writeTmp(jn(d2, 'AGENTS.md'), '老内容\n', 'utf8')
-    writeTmp(jn(d2, 'RULES.md'), '新内容\n', 'utf8')
-    const m2 = migrateLegacyAgentsMd(d2)
-    console.log(`  ${m2.migrated && rd(aPath(d2), 'utf8').trim() === '新内容' && !ex(lPath(d2)) ? '✅' : '❌'} 两个都在 → **以新文件为准**，老文件备份改名（不覆盖新内容）`)
-
-    // 宿主候选名红线：我们生成的任何文件都不许叫这几个名字
-    const { DEFAULT_AGENTS_MD: def } = await import('./src/agentsmd.mjs')
-    console.log(`  ${!/\.whale-craft\/AGENTS\.md/.test(def) && /\.whale-craft\/RULES\.md/.test(def) ? '✅' : '❌'} 默认行事准则正文里自指的文件名也是 RULES.md（否则等于教它去读一个不存在的文件）`)
-  }
-
-  /* ── 「随版本更新」（用户 2026-09-17）────────────────────────────────────────
-   * 插件版本一变 → 用新版本默认准则替换 `.whale-craft/RULES.md`；
-   * 版本记在本工作区的 config.json（`rulesVersion` 字段）。
-   * 默认**开**；第一次遇到（没记录）只记版本不覆盖；关着时也只记版本（以后打开不翻旧账）。 */
-  {
-    const { mkdtempSync, writeFileSync, readFileSync, existsSync } = await import('node:fs')
-    const { tmpdir } = await import('node:os')
-    const { join } = await import('node:path')
-    const { syncRulesVersion, agentsMdPath, DEFAULT_AGENTS_MD } = await import('./src/agentsmd.mjs')
-    const { readRulesVersion, setRulesVersion, wsConfigPath } = await import('./src/wsconfig.mjs')
-    const mk = () => mkdtempSync(join(tmpdir(), 'whale-rules-ver-'))
-    const rd = (d) => { try { return readFileSync(agentsMdPath(d), 'utf8') } catch { return '' } }
-
-    // ① 没文件 → 建默认 + 记版本（版本落进 config.json）
-    const a = mk()
-    const r1 = syncRulesVersion(a, '1.2.3')
-    console.log(`  ${r1.action === 'created' && rd(a).trim() === DEFAULT_AGENTS_MD.trim() && readRulesVersion(a) === '1.2.3' ? '✅' : '❌'} 没文件 → 写默认 + 记版本（${r1.action}）`)
-    const cfgA = JSON.parse(readFileSync(wsConfigPath(a), 'utf8'))
-    console.log(`  ${cfgA.schema === 1 && cfgA.rulesVersion === '1.2.3' ? '✅' : '❌'} 版本记在工作区 config.json 的 rulesVersion 字段（schema:1）`)
-    console.log(`  ${!existsSync(join(a, '.rules-version')) ? '✅' : '❌'} 不再产生 .rules-version 独立标记文件`)
-
-    // ② 版本没变 → 什么都不做
-    const r2 = syncRulesVersion(a, '1.2.3')
-    console.log(`  ${r2.action === 'kept' && readRulesVersion(a) === '1.2.3' ? '✅' : '❌'} 版本没变 → kept（不做任何写操作）`)
-
-    // ③ 版本变了 + 开关开（默认）→ **替换**成新默认（用户改过的也换）
-    const b = mk()
-    writeFileSync(agentsMdPath(b), '# 我自己改过的准则\n', 'utf8')
-    setRulesVersion(b, '0.1.0')
-    const r3 = syncRulesVersion(b, '0.1.1')
-    console.log(`  ${r3.action === 'replaced' && r3.from === '0.1.0' && r3.to === '0.1.1' && rd(b).trim() === DEFAULT_AGENTS_MD.trim() ? '✅' : '❌'} 🔴 版本变了 + 开关开 → 用新默认**替换**（from=${r3.from} → ${r3.to}）`)
-    console.log(`  ${readRulesVersion(b) === '0.1.1' ? '✅' : '❌'} 替换后版本记录更新到新版本`)
-
-    // ④ 版本变了但开关关 → 只记版本，内容原样
-    const c = mk()
-    writeFileSync(agentsMdPath(c), '# 我自己改过的准则\n', 'utf8')
-    setRulesVersion(c, '0.1.0')
-    const r4 = syncRulesVersion(c, '0.1.1', { follow: false })
-    console.log(`  ${r4.action === 'kept' && rd(c).includes('我自己改过的') && readRulesVersion(c) === '0.1.1' ? '✅' : '❌'} 开关关 → 保留用户内容，只把版本推到当前（以后打开**不翻旧账**）`)
-    const r5 = syncRulesVersion(c, '0.1.1', { follow: true })
-    console.log(`  ${r5.action === 'kept' && rd(c).includes('我自己改过的') ? '✅' : '❌'} 紧接着打开开关：同一版本内**不会**再覆盖`)
-
-    // ⑤ 第一次遇到（有文件、没版本记录）→ 只记版本，**不覆盖**
-    const d = mk()
-    writeFileSync(agentsMdPath(d), '# 老工作区里的自定义准则\n', 'utf8')
-    const r6 = syncRulesVersion(d, '0.1.1')
-    console.log(`  ${r6.action === 'marked' && r6.from === null && rd(d).includes('老工作区里的自定义准则') && readRulesVersion(d) === '0.1.1' ? '✅' : '❌'} 🔴 第一次遇到（没记录）→ 只记版本、**不覆盖**（免得插件一升级就冲掉人家改的准则）`)
-    const r7 = syncRulesVersion(d, '0.2.0')
-    console.log(`  ${r7.action === 'replaced' && rd(d).trim() === DEFAULT_AGENTS_MD.trim() ? '✅' : '❌'} 之后再更新版本 → 正常替换`)
-
-    /* ── 迁移 + 建档（src/wsconfig.mjs）：旧 .rules-version 并入 config.json 后删除 ── */
-    const { migrate: migrateWs, load: wsLoad, patch: wsPatch } = await import('./src/wsconfig.mjs')
-    const e = mk()
-    writeFileSync(join(e, '.rules-version'), '0.0.9\n', 'utf8')
-    const mg1 = migrateWs(e, { seed: { injectWorkspaceAgentsMd: true, rulesFollowVersion: false } })
-    const cfgE = JSON.parse(readFileSync(wsConfigPath(e), 'utf8'))
-    console.log(`  ${mg1.created && cfgE.rulesVersion === '0.0.9' && !existsSync(join(e, '.rules-version')) ? '✅' : '❌'} 🔴 建档迁移：旧 .rules-version 的值并入 config.json，旧文件删除`)
-    console.log(`  ${cfgE.injectWorkspaceAgentsMd === true && cfgE.rulesFollowVersion === false && cfgE.injectWhaleCraftAgentsMd === undefined ? '✅' : '❌'} seed 只写**显式设过**的旧全局值（没设过的不落盘，走默认）`)
-    // seed 的来源：旧全局 config.json 里"用户显式设过"的那几个键（坏值不取）
-    {
-      const { PluginConfig } = await import('./src/config.mjs')
-      const hDir = mk()
-      writeFileSync(join(hDir, 'config.json'), '{"ensureMcPreset":false,"injectWorkspaceAgentsMd":true,"rulesFollowVersion":false,"rulesFollowVersionX":1,"injectWhaleCraftAgentsMd":"yes"}\n', 'utf8')
-      const migratedGlobal = new PluginConfig(hDir)
-      const legacySw = migratedGlobal.legacyPromptSwitches()
-      console.log(`  ${legacySw.injectWorkspaceAgentsMd === true && legacySw.rulesFollowVersion === false && !('injectWhaleCraftAgentsMd' in legacySw) && !('rulesFollowVersionX' in legacySw) ? '✅' : '❌'} 旧全局值快照只取显式设过且类型合法的三键（seed 来源：不吃错值/别的键）`)
-      console.log(`  ${!('ensureMcPreset' in migratedGlobal.data) && !readFileSync(join(hDir, 'config.json'), 'utf8').includes('ensureMcPreset') ? '✅' : '❌'} DSH 0.2.2 迁移会删除废弃的 ensureMcPreset 配置键`)
-    }
-    const mg2 = migrateWs(e, { seed: { injectWorkspaceAgentsMd: false } })
-    console.log(`  ${!mg2.created && !mg2.markerRemoved && wsLoad(e).values.injectWorkspaceAgentsMd === true ? '✅' : '❌'} 迁移幂等：二次调用不重建、不吃掉已有值`)
-    console.log(`  ${wsLoad(e).values.rulesFollowVersion === false && wsLoad(e).values.injectWhaleCraftAgentsMd === true ? '✅' : '❌'} 缺省键按默认值补齐（config.json 里没写也算生效）`)
-    const f = mk()
-    writeFileSync(join(f, 'config.json'), '{"schema":1,"rulesVersion":"1.0.0","未来的键":"保留"}\n', 'utf8')
-    wsPatch(f, { rulesFollowVersion: false })
-    const cfgF = JSON.parse(readFileSync(join(f, 'config.json'), 'utf8'))
-    console.log(`  ${cfgF.rulesVersion === '1.0.0' && cfgF['未来的键'] === '保留' ? '✅' : '❌'} patch 保留 rulesVersion 与未知键（前向兼容，不吞数据）`)
-    const g = mk()
-    writeFileSync(join(g, 'config.json'), '{坏 JSON', 'utf8')
-    const badPatch = (() => { try { wsPatch(g, { rulesFollowVersion: false }); return null } catch (err) { return err.message } })()
-    console.log(`  ${badPatch && /未写入/.test(badPatch) && readFileSync(join(g, 'config.json'), 'utf8') === '{坏 JSON' ? '✅' : '❌'} 🔴 坏 JSON = 只读不写：patch 拒绝覆盖、原文件一字不动`)
-  }
+  const invalid = makeWorkspace()
+  writeFileSync(wsConfigPath(invalid), '{坏 JSON', 'utf8')
+  assert.ok(migrate(invalid).error)
+  assert.deepEqual(values(invalid), { injectWorkspaceAgentsMd: false })
+  assert.equal(readFileSync(wsConfigPath(invalid), 'utf8'), '{坏 JSON')
+  console.log('  ✅ 工作区只沿用 AGENTS.md 的配置，旧版与损坏配置原样保留')
 
   // 开关：允许所有指令
   await tools.get('mc_admin_config').execute({ action: 'set', path: 'allowAllCommands', value: true }, A)
@@ -2524,12 +2325,8 @@ console.log('\n--- 行事准则 RULES.md / 新开关 / 边界信息 ---')
   await tools.get('mc_admin_config').execute({ action: 'reset' }, A)
   const afterReset = await tools.get('mc_admin_config').execute({ action: 'get', path: 'allowAllCommands' }, A)
   console.log(`  ${afterReset.value === false ? '✅' : '❌'} 默认关（reset 后为 false）`)
-  // 🔴 2026-10-03：三个提示词开关下放为**按工作区**后，全局管理工具不再认识它们（报未知配置项）
   const wsSet = await tools.get('mc_admin_config').execute({ action: 'set', path: 'injectWorkspaceAgentsMd', value: true }, A).catch((e) => e.message)
-  const followSet = await tools.get('mc_admin_config').execute({ action: 'set', path: 'rulesFollowVersion', value: 'yes' }, A).catch((e) => e.message)
-  console.log(`  ${/未知配置项/.test(String(wsSet)) && /未知配置项/.test(String(followSet)) ? '✅' : '❌'} 🔴 三个提示词开关已不在全局配置（mc_admin_config 报未知项）：${String(wsSet).slice(0, 34)}…`)
-  const { WS_DEFAULTS } = await import('./src/wsconfig.mjs')
-  console.log(`  ${WS_DEFAULTS.injectWorkspaceAgentsMd === false && WS_DEFAULTS.injectWhaleCraftAgentsMd === true && WS_DEFAULTS.rulesFollowVersion === true ? '✅' : '❌'} 🔴 按工作区开关的默认值 = 下放前的全局默认（注入准则开 / 注入工作区关 / 随版本更新开）`)
+  assert.match(String(wsSet), /未知配置项/)
 
   /* 「开放助手调试工具」开关（2026-10-05）：全局配置键、默认关、有类型校验 */
   const debugDefault = await tools.get('mc_admin_config').execute({ action: 'get', path: 'exposeDebugTools' }, A)
@@ -3631,22 +3428,13 @@ console.log('\n--- 客户端 bundle（client.js 静态检查）---')
     ['点击时才检查工作区（三态：拿不准就不拦）', /function useMcWorkspaceReady\(props, active\)/.test(code) && /if \(wsReadyRef\.current === false\) \{ window\.alert\(NO_WORKSPACE_TIP\); return \}/.test(code)],
     ['工作区判定本地+服务端两处兜底（hasWorkspace）', /useWorkspaceCwd\(props\)/.test(code) && /typeof j\?\.hasWorkspace === 'boolean'/.test(code)],
     ['提示优先用原生 alert（不做自定义模态框）', /window\.alert\(NO_WORKSPACE_TIP\)/.test(code) && /NO_WORKSPACE_TIP\s*=\s*'/.test(code) && !/data-wc-noworkspace/.test(code)],
-    // ── 设置两态（2026-10-04）：有/无工作区 —— 无工作区时账户/白名单照常，提示词只读默认 ──
-    ['无工作区提示用 data-wc-wsneed（不是 data-wc-noworkspace）', /data-wc-wsneed/.test(code) && /在对话中打开设置/.test(code)],
-    ['工作区项标记用官方文件夹图标（IconFolderOpenRegular）+ data-wc-wsmark', /IconFolderOpenRegular/.test(code) && /data-wc-wsmark/.test(code) && /该设置项应用于本工作区/.test(code)],
+    // 设置标题栏按会话显示工作区。
     ['头部显示工作区名（hasWorkspace → data-wc-wsname）', /data-wc-wsname/.test(code) && /workspaceName/.test(code) && /default-workspace/.test(code)],
     ['无工作区读服务端 hasWorkspace（config 回值）', /setHasWorkspace\(hasWs\)/.test(code) && /hasWorkspace === true/.test(code)],
-    ['提示词：无工作区隐藏三开关/版本、正文只读', /hasWorkspace \? h\(WsMark\)/.test(code) && /readOnly: true/.test(code) && /h\(WsNeedHint\)/.test(code)],
     ['hero 按钮按工作区就绪禁用（getDisabled + refresh，不重建 DOM）', /getDisabled/.test(code) && /btn\.disabled = off/.test(code) && /ctlRef\.current\.refresh\(\)/.test(code)],
     ['详情页入口用受控 open 打开模态框（root 作用域 = 无工作区）', /React\.createElement\(McSettingsModal, \{ open, onClose/.test(code)],
-    // ── 提示词页「注入」区（2026-10-04 改版）──
-    ['注入开关 label 带文件名 + 缺失样式（FileName：data-wc-filename/missing）', /function FileName/.test(code) && /data-wc-filename/.test(code) && /data-wc-missing/.test(code) && /目前没有这个文件/.test(code)],
-    ['注入工作区开关不再因文件缺失禁用（开关始终改配置）', /h\(FileName, \{ key: 'f', name: 'AGENTS\.md'/.test(code) && !/disabled: !wsExists/.test(code)],
-    ['版本行并入「注入本提示词」说明（不再是独立一行）', /desc: `当前内容对应：/.test(code) && /h\(FileName, \{ key: 'f', name: 'RULES\.md'/.test(code)],
-    ['RULES.md/AGENTS.md 缺失标记来自服务端（rulesExists / wsExists）', /rulesExists/.test(code) && /m\.workspaceExists === true/.test(code)],
     ['弹窗关闭按钮 = 叉图标（data-wc-xbtn + IconCloseOutlineRegular；与标题同色、hover 红、无边框）', /data-wc-xbtn/.test(code) && /IconCloseOutlineRegular/.test(code) && !/'data-wc-tiny': '', title: '关闭/.test(code)],
     ['Switch 不拿节点 label 当 title（防 [object Object]）', /typeof props\.label === 'string' \? props\.label : undefined/.test(code)],
-    ['提示词页只管理工作区规则文件', !/versionPrompt|data-wc-verprompt|prompt-segments/.test(code)],
     // 🔴 「已保存」气泡：3s 自动消失、切标签页消失、关闭时清掉，且定时器清场（别在关窗后到点报错）
     ['已保存提示 3s 自动消失 + 定时器清场', /setTimeout\(\(\) => setSaved\(''\), 3000\)/.test(code) && /clearTimeout\(t\)/.test(code) && /setSaved\(''\); setTab\(t\.id\)/.test(code)],
     // ── 「连接到MC」（2026-10-04）──
@@ -3682,7 +3470,7 @@ console.log('\n--- 客户端 bundle（client.js 静态检查）---')
         && /sendJson\(res, 200, \{ ok: true, sessionId, mcMode, mcPlus, hasWorkspace, diag \}\)/.test(isrc)
         && !/if \(agent && !workspaceOf\(agent\) && isMcModeAgent\(agent\)\) \{ mcMode = false/.test(isrc)
     })()],
-    ['设置接口全都带上 sessionId（服务端要用它定位工作区）', /const withSid = \(p\) =>/.test(code) && /apiGet\(withSid\('\/api\/mc\/accounts'\)\)/.test(code) && /apiPatch\(withSid\('\/api\/mc\/config'\)/.test(code) && !/api(Get|Patch|Post|Delete)\('\/api\/mc\/(config|authservers)'/.test(code)],
+    ['设置配置请求携带工作区定位参数，供标题栏显示', /const withSid = React\.useCallback/.test(code) && /q\.push\('sessionId='/.test(code) && /q\.push\('cwd='/.test(code) && /apiGet\(withSid\('\/api\/mc\/config'\)\)/.test(code)],
     // 🔴 门控名单走**专门的小接口**（不需要工作区）：用 /api/mc/config 会被闸门拒 → 静默退回兜底名单
     ['前端门控名单取 /api/mc/presets（不带 sessionId）', /fetch\(apiUrl\('\/api\/mc\/presets'\)/.test(code) && !/fetch\(apiUrl\('\/api\/mc\/config'\)/.test(code)],
     // 🔴 2026-11-07：DSH 支持 --public-url 前缀部署；搜索/所有请求必须按 document.baseURI 解析，
@@ -3707,8 +3495,6 @@ console.log('\n--- 客户端 bundle（client.js 静态检查）---')
     ['模态框真的拿到了 props（不是 null）', !/React\.createElement\(McSettingsModal, null\)/.test(code) && /React\.createElement\(McSettingsModal, \{ \.\.\.props, wsCwd \}\)/.test(code)],
     ['连接与设置弹窗 portal 到 body（不被会话插槽裁剪）', /createPortal = require\('react-dom'\)\.createPortal/.test(code) && /createPortal\(node, document\.body\)/.test(code) && /return renderModal\(React\.createElement/.test(code) && /renderModal\(h\('div', \{/.test(code)],
     ['新对话页会把已知工作区一起报上去（cwd 兜底）', /function useWorkspaceCwd\(props\)/.test(code) && /q\.push\('cwd=' \+ encodeURIComponent\(wsCwd\)\)/.test(code)],
-    // 🔴 2026-09-16：真机上反复"没注入"却查不出原因 → 「提示词」页直接把判据摆出来
-    ['「提示词」页显示注入状态（会不会注入 + 为什么不会）', /data-wc-injectstatus/.test(code) && /injectStatus\?\.segments/.test(code) && /data-wc-note/.test(code)],
     ['服务端兜底只给标题条且带重试（不是一次性请求）', /const needServer = !known && !wantBlank/.test(code) && /\+\+tries < 20/.test(code) && /setTimeout\(tick, 3000\)/.test(code)],
     ['名单来自 /api/mc/presets 的 mcModePresets（带默认值兜底；含 MC+）', /mcModePresets/.test(code) && /MC_PRESETS_FALLBACK = \['minecraft', 'minecraft-plus', 'whale_craft'\]/.test(code)],
     ['/api/mc/presets 不带闸门（门控名单不能被"没工作区"挡住）', /path === '\/api\/mc\/presets'[\s\S]{0,220}return ok\(\{ mcModePresets/.test(readFileSync(new URL('./index.js', import.meta.url), 'utf8'))],
@@ -3755,7 +3541,7 @@ console.log('\n--- 客户端 bundle（client.js 静态检查）---')
     ['UI 无"凭据库 / AI 看不到"之类', !/DSH 凭据库|AI 看不到|AI 不能读写|凭据库/.test(code)],
     ['UI 无"一拨就生效 / 即时保存"之类', !/一拨就生效|即时保存/.test(code)],
     ['UI 无"当前来源 / 默认版"之类', !/当前来源|默认版/.test(code)],
-    ['提示词那页就叫「提示词」（不写"行事准则"）', /label: '提示词'/.test(code) && !/行事准则/.test(code)],
+    ['MC 设置已移除提示词标签及其客户端请求', !/PromptPane|label: '提示词'|\/api\/mc\/agents-md|setInjectStatus/.test(code)],
     ['停止按钮不泄露后端实现细节', !/先停 LLM/.test(code)],
     ['状态条使用轻量背景而非偏亮 overlay', /\[data-mc-status\][\s\S]{0,260}interactive-bg-hover/.test(code) && !/\[data-mc-status\][\s\S]{0,260}background:var\(--dsw-alias-bg-overlay/.test(code)],
     ['停止区 28×28、零内边距且与文字之间有分隔线', /\[data-mc-btn\]\[data-mc-stop\]\{width:28px;height:28px;flex:0 0 28px;padding:0;[\s\S]{0,140}border-left:1px/.test(code)],
@@ -3795,11 +3581,6 @@ console.log('\n--- 客户端 bundle（client.js 静态检查）---')
     ['「调试」页存在（DebugPane + data-wc-pane-page:debug）', /function DebugPane/.test(code) && /'data-wc-pane-page': 'debug'/.test(code)],
     ['标签页叫「调试」，开关叫「开放助手调试工具」', /label: '调试'/.test(code) && /label: '开放助手调试工具'/.test(code)],
     ['「开放助手调试工具」开关一拨就存（乐观更新 + 失败回滚）', /setExposeDebugTools\(want\)/.test(code) && /exposeDebugTools: want/.test(code) && /if \(!ok\) setExposeDebugTools\(prev\)/.test(code)],
-    // 「随版本更新」（提示词页）：开关 + 版本提示行 + 一拨就存 + 失败回滚
-    ['「提示词」页有「随版本更新」开关', /label: '随版本更新'/.test(code) && /onToggle: \(next\) => onFollowVersion\(next\)/.test(code)],
-    ['开关说明写清"会覆盖你的修改"', /用新版本的默认提示词替换当前内容（会覆盖你的修改）/.test(code)],
-    ['页面显示"当前内容对应哪个版本"', /当前内容对应：\$\{rulesVersion \? `v\$\{rulesVersion\}` : '未知（还没同步过）'\}/.test(code)],
-    ['开关一拨就存（乐观更新 + 失败回滚）', /run\('cfg:follow', \(\) => apiPatch\(withSid\('\/api\/mc\/config'\), \{ rulesFollowVersion: next === true \}\)/.test(code) && /if \(!ok\) setFollowVersion\(prev\)/.test(code)],
     // 地址只能走 connectionView()（host/port/version）；`_connectionProfile` 还带账号名，别发到浏览器
     ['后端只把 connectionView() 发给前端（不发含账号的 _connectionProfile）', !/connection: (sess|this)\.bot\._connectionProfile/.test(readFileSync(new URL('./index.js', import.meta.url), 'utf8'))],
   ]

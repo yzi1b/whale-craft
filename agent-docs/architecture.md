@@ -23,8 +23,8 @@ whale_craft 是**标准 DSH 插件**（两半端）：
 DSH host 进程
 └─ index.js apply(ctx, config)
    ├─ PluginConfig          $DSH_HOME/whale_craft/config.json（全局，热生效）
-   ├─ wsconfig（src）        <记忆根>/config.json 按工作区的配置（提示词三开关 + 版本标记；迁移/建档）
-   ├─ protected（src）       RULES.md / AGENTS.md / config.json 的"可读不可写"统一判定
+   ├─ wsconfig（src）        <记忆根>/config.json，控制工作区 AGENTS.md 投递
+   ├─ protected（src）       AGENTS.md / config.json 的只读保护
    ├─ AccountStore          $DSH_HOME/whale_craft/accounts.json + 宿主凭据服务（密码/token）
    ├─ McRegistry            agentId → McSession
    │   └─ McSession         McBot + events[]（≤200 条）+ GameSession + selectedAccount
@@ -32,7 +32,7 @@ DSH host 进程
    │       └─ McBot         src/core.mjs：mineflayer 实例（一个游戏角色）
    ├─ 工具注册（37 个）      mc_* 28 / mc_kit_* 4 / mc_admin_* 1 / mc_debug_* 4，全部经 asTool()
    ├─ HTTP（webServer）
-   │   └─ /api/mc/*                     状态/停止/设置（账户/配置/提示词/preset 名单）
+   │   └─ /api/mc/*                     状态/停止/设置（账户/全局配置/preset 名单）
    ├─ agent/pre-step 监听   提示词注入（改写 decision.messages）+ MC 模式策略对账
    ├─ presets/*.patch.yml   包内声明「MC模式」「MC+模式」两个 preset（dsh.bundle.patch 数组）
    ├─ archive providers     workspace/session-activity + workspace/session-stop
@@ -41,7 +41,7 @@ DSH host 进程
 浏览器
 └─ client.js
    ├─ McStatusBar           会话标题条状态 + 「停止」
-   ├─ McSettingsModal       账户 / 指令白名单 / 提示词 / 联网搜索 / 调试 标签页
+   ├─ McSettingsModal       账户 / 指令白名单 / 联网搜索 / 调试 标签页
    └─ McSettingsDockEntry   新会话页（hero 区）的入口按钮
 ```
 
@@ -101,15 +101,13 @@ DSH host 进程
 | 顺序 | 内容 | 开关（默认；前两个**按工作区**，存 `<工作区>/.whale-craft/config.json`） |
 | --- | --- | --- |
 | 1 | 工作区根 `AGENTS.md`（宿主原生文件，插件再补一份） | `injectWorkspaceAgentsMd`（关） |
-| 2 | `.whale-craft/RULES.md` 中用户自定义的行事准则 | `injectWhaleCraftAgentsMd`（开） |
-| 3 | 英文内置片段（按译稿索引顺序合成一条提示行） | 始终启用 |
+| 2 | 英文内置片段（按译稿索引顺序合成一条提示行） | 始终启用 |
 
 - **挂载点**：`agent/pre-step` waterfall（放行前**必须 `next()`**），把提示行改写进 `decision.messages` 的**本步最前**（不能塞 `inbox.nextStep` —— 宿主 `preStep()` 先 `inbox.claim()` 再跑瀑布，塞队列会晚一步）。
 - **片段对账**由 `src/prompt-segments.ts` 实现。用户消息或用户点击连接按钮触发环境比较。环境指纹变化时，从 `session.deriveMessages()` 收集可见片段的命名空间与正文哈希。前驱也必须在可见上下文里。
 - **压缩补投**在 `compaction/end` 发布完成后补齐丢失的独立片段。宿主发布会话事件时禁止重入 append，因此在微任务中追加；`agent/pre-step` 也会检查有无未处理的压缩。详细契约见 [片段提示词注入系统](../dev-docs/prompt-system/prompt-segment.md)。
 - **文件提示去重**使用 `noticeLedger`、会话日志回读和 inbox 队列检查。切出 MC 模式时清理尚未投递的规则提示。已进入可见上下文的内置片段仍参与去重。
-- **为什么叫 RULES.md 不叫 AGENTS.md**：DSH 会把 `AGENTS.md`/`CLAUDE.md` 当工作区指令自动注入任何碰过该目录的会话（不受插件开关控制）。改名的效果 = 注入只剩插件这一条通道、且只对 MC 模式生效。老文件自动迁移进 `RULES.md`，原文件改名 `AGENTS.md.bak-<时间>`（内容不丢、宿主不再认）。
-- **受保护文件对 AI 只读**（RULES.md / AGENTS.md / config.json；文件工具 guard + `MemoryStore` 写方法两条路，判定统一在 `src/protected.mjs`）。`rulesFollowVersion`（默认开，**按工作区**）靠 config.json 的 `rulesVersion` 字段在新版本时整体替换；首次见到无记录只记版本不覆盖。旧工作区单独的 `.rules-version` 标记会在"备好记忆目录"时机迁入 config.json 并删除（迁移见 `src/wsconfig.mjs`）。
+- **受保护文件对 MC 模式 AI 只读**。文件工具 guard 和 `MemoryStore` 使用 `src/protected.mjs` 判断 `AGENTS.md` 和 `config.json`。
 - **消息构造**走 `src/user-message.mjs`：宿主 `@deepseek-ai/dsh-llm` 的 `createUserMessage` 优先、拿不到用自带等价实现 —— 因为该包曾漏进依赖声明，导致"工具都在、提示词全无"（详见 [history.md](history.md)）。
 
 ## 7. MC模式 / MC+模式 与权限隔离（三档）
@@ -164,12 +162,11 @@ kind 变化先 release 再套新）：
 | GET `/api/mc/status?sessionId=` | 状态条轮询（`active/online/reconnecting/busy/connection/timeouts/watch`…） |
 | GET `/api/mc/sessions` | 会话列表（调试） |
 | GET `/api/mc/mode?sessionId=` | preset 判据（`mcMode` / `mcPlus`）+ hasWorkspace + 注入诊断（**可重试兜底**用，前端主判据在本地） |
-| GET `/api/mc/presets` | preset 名单（**必须在 settingsGate 之前**，否则前端静默兜底） |
+| GET `/api/mc/presets` | preset 名单，供前端判断会话入口是否显示 |
 | POST `/api/mc/stop` | 用户停止当前游戏会话；直接进入 `closeGameSession`，不取消 LLM turn |
 | `/api/mc/accounts`（GET/POST/PATCH/DELETE）+ `/accounts/refresh` | 账户 CRUD / 改名 / 探测刷新（`probeBot.authOnly`）。**全局数据，不绑工作区**（不走闸门） |
 | `/api/mc/authservers`（POST/DELETE） | 认证服务器增删（`parseAuthlibCard` 解析卡片）。同样**不绑工作区** |
-| `/api/mc/config`（GET/PATCH） | 配置读写（**分流**：全局键 → PluginConfig；提示词三开关 → 该工作区的 config.json）。**可无工作区**：工作区键回 `null` / PATCH 丢弃工作区键 |
-| `/api/mc/agents-md`（GET/PUT/DELETE） | RULES.md 读/写/恢复默认。**GET 可无工作区**（只读回内置默认 `DEFAULT_AGENTS_MD`）；PUT/DELETE 必须有工作区 |
+| `/api/mc/config`（GET/PATCH） | 全局配置读写，附设置标题栏用的工作区名称和存在状态 |
 | `/api/mc/servers`（GET/POST/DELETE） | 「连接到MC」的**服务器历史**（全局 `<状态目录>/servers.json`，只存地址字符串；**不走闸门**） |
 | POST `/api/mc/lan` | 「连接到MC」的**局域网探测**（后端多播监听 + 逐个 `statusPing` 拿在线人数；**不走闸门**） |
 | POST `/api/mc/connect` | 「连接到MC」点连接：**注入 + `agent.steer` 让该会话跑一轮**（**不自己连**，由 LLM 调 `mc_connect`）；**手动**连接才记历史。`asUser:true`（新对话页）→ 投**玩家消息**（`kind:'user'`，正文前 `[system] `）；否则走插件提示行 |
@@ -190,8 +187,7 @@ kind 变化先 release 再套新）：
   否则视为失败（只 `try/catch` 不够——这套绕锁法可能悄悄不生效）。失败则**回撤**：用 `workspaceRegistry.archiveSession(childId)`
   把刚建的分支收走（DSH **没有**"删会话"接口，UI 也只有归档；可 unarchive 找回），回 `{ok:false, error, hint, rolledBack}`；
   前端据此弹错误、**不打开**该会话。源会话全程不受影响。
-- **设置两类模式（2026-10-04）**：`resolveWorkspaceCwd` 解析 sessionId → 工作区（或 client 报的 cwd），**可空、不建档**；`settingsGate` = 它 + 查不到就 400 + `ensureMemoryRootForCwd`（"点开 MC设置"是仅有的两个建记忆目录时机之一）。**accounts / authservers 是全局数据、不走闸门**；`/api/mc/config` 与 `agents-md` GET **可无工作区**（前者只回全局键、工作区键为 `null`；后者只读回内置默认）。
-  🔴 无工作区时 `wsCfgValues(null)` 只返回空配置、`memoryRootFor(null)` 返回 `null`；调用方必须显式走无工作区响应，不能创建目录。
+- **设置与工作区**：`resolveWorkspaceCwd` 根据会话或客户端报的 cwd 查找可选的工作区。设置使用全局配置及账户数据。MC 会话初始化时建档和迁移工作区文件。
 - **浏览器端所有插件请求都过 `apiUrl()`**：去掉前导 `/` 后按 `document.baseURI` 解析（宿主自己的客户端也这样），支持 `--public-url https://host/prefix/` 的前缀部署；写死 `/api/...` 会打到域名根。
 
 ## 10. 文件交付（原生路线；文件分享已移除）
@@ -220,8 +216,8 @@ kind 变化先 release 再套新）：
 | --- | --- |
 | 全局配置 / 账户元数据 / 日志 / 会话锁 | `$DSH_HOME/whale_craft/`（根路径由官方 `@deepseek-ai/dsh-home-paths` 解析；`config.json` / `accounts.json` / `logs/whale-craft.log` / `.instance.<会话>.json`） |
 | 凭据（password/token） | 宿主凭据服务 `$DSH_HOME/.credentials.yaml`（key=`whale-craft/<innerID>`；**绝不降级写明文**） |
-| 记忆 / 行事准则 / 输出 | `<会话工作区>/.whale-craft/`（`README.md` / `RULES.md` / `config.json` / `.out/`） |
-| 按工作区的配置（提示词三开关 + 版本标记） | `<会话工作区>/.whale-craft/config.json`（旧版单独的 `.rules-version` 标记会迁入并删除） |
+| 记忆与输出 | `<会话工作区>/.whale-craft/`（`README.md` 和 `.out/` 等） |
+| 工作区 AGENTS.md 投递配置 | `<会话工作区>/.whale-craft/config.json` |
 | 调试实例的一切 | `.dev/home/`（隔离 DSH_HOME，gitignored） |
 
 环境变量阀门：`MC_LOG`（日志路径）、`DSH_HOME`、`WHALE_CRAFT_DIR` / `WHALE_CRAFT_STATE_DIR`（自检/隔离用状态目录）、`WHALE_CRAFT_NO_PRESET_WRITE`（禁止写 preset）。

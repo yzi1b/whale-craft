@@ -21,11 +21,11 @@
  * 索引文本 = README.md（AI 写的索引）+ **自动生成的目录树**（`indexText()`）。
  * ⚠️ 2026-10-07：`mc_kit_memory` 工具与 README 索引的**自动注入均已移除** —— `indexText()`/
  *    `renderTree()`/`list()` 不再有生产消费方，本模块保留为库（自检单元测试仍覆盖）。README 作为
- *    **目录约定**仍在：agent 按 RULES.md 的指示自行用宿主文件工具阅读/维护它，插件不注入。
+ *    助理按内置记忆片段的指引自行用宿主文件工具阅读和维护索引。
  *
  * 安全：所有路径过 safePath()——拒绝绝对路径、`..`、超深路径，且解析后必须仍在
  * `.whale-craft/` 内。记忆工具**不是**通用文件编辑器的替身，边界就是这个文件夹。
- * 根级的受保护文件（RULES.md / AGENTS.md / config.json，见 src/protected.mjs）**可读不可写**：
+ * 根级的受保护文件（AGENTS.md / config.json，见 src/protected.mjs）**可读不可写**：
  * safePath 放行（标记 protected），写类方法显式拒绝。
  * ============================================================================
  */
@@ -60,7 +60,7 @@ export class MemoryStore {
    * @param {string} root 记忆根目录（绝对路径，通常是 <工作区>/.whale-craft）
    * @param {{create?: boolean}} [opts] `create:false` = **只读**，不在构造时建目录。
    *   用户 2026-09-16：`.whale-craft/` 不该被"顺手建出来"——建它只发生在
-   *   "首次发起 MC 模式会话"与"点开「MC设置」"这两个时机（见 index.js `ensureMemoryRoot`）。
+   *   MC 模式会话初始化时创建（见 index.js `ensureMemoryRoot`）。
    */
   constructor (root, { create = true } = {}) {
     this.root = resolve(root)
@@ -105,7 +105,7 @@ export class MemoryStore {
    * 相对路径 → 根目录下的绝对路径。
    * 拒绝：绝对路径、`.`/`..` 片段、超深、非法字符、越界。
    * **不限扩展名**（用户要求"读写任何格式文件"）。
-   * 根级的受保护文件（RULES.md / AGENTS.md / config.json）在这里**放行**（读允许），
+   * 根级的受保护文件（AGENTS.md / config.json）在这里**放行**（读允许），
    * 结果带 `protected:true`，由写类方法（append/write/delete/put）显式拒绝。
    */
   safePath (rel) {

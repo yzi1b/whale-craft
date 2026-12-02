@@ -87,9 +87,7 @@ export const DEFAULT_CONFIG = {
   mcPlusPresets: ['minecraft-plus'],
   /** 「MC设置 → 指令白名单」页的开关：允许所有服务器指令（默认关 = 只放行白名单里的） */
   allowAllCommands: false,
-  /* 注：`injectWhaleCraftAgentsMd` / `injectWorkspaceAgentsMd` / `rulesFollowVersion` 三个提示词
-   * 开关 2026-10-03 起**按工作区**存（`<记忆根>/config.json`，见 src/wsconfig.mjs），不再在这里。
-   * 旧全局值只作迁移 seed 用一次 —— 见 `PluginConfig.legacyPromptSwitches()`。 */
+  /* 工作区 AGENTS.md 投递开关存于工作区配置，见 src/wsconfig.mjs。 */
   /**
    * 「MC设置 → 调试」页的「开放助手调试工具」开关（默认关）：是否向助手暴露**调试用途的工具**供其调用。
    * **工作区无关**（全局 config.json）。
@@ -241,17 +239,10 @@ export class PluginConfig {
     return { reset: true, file: this.file, values: this.values() }
   }
 
-  /**
-   * 旧版本里**全局**存过的三个提示词开关（已下放为按工作区，见 src/wsconfig.mjs）。
-   * 迁移 seed 用：只返回文件里**显式设过**且类型合法的值；从未设过 → 不出现（新工作区用默认值）。
-   */
-  legacyPromptSwitches () {
-    const out = {}
-    for (const k of ['rulesFollowVersion', 'injectWhaleCraftAgentsMd', 'injectWorkspaceAgentsMd']) {
-      const v = this.data?.[k]
-      if (typeof v === 'boolean') out[k] = v
-    }
-    return out
+  /** 旧版全局开关只用于初始化新的工作区配置。 */
+  legacyWorkspaceAgentsMd () {
+    const value = this.data?.injectWorkspaceAgentsMd
+    return typeof value === 'boolean' ? value : undefined
   }
 
   /* ── 语义化读取 ── */
