@@ -3,12 +3,20 @@
 
 上游分析：https://github.com/PrismarineJS/mineflayer/issues/4189
 
+Paper 26.3 限制每个 tick 接收的移动包数，收到 `client_tick_end` 后才重置计数。mineflayer 当时缺少这个包，连服后很快会被以 `Invalid move player packet received` 踢出。
+
 `src/minecraft/core.mjs` 的 `wrapMovementTickEnd(bot)` 在每次 `mineflayer.createBot()` 后安装到新 client：
 
 - 原 `write` 成功返回后，针对 `position`、`position_look`、`look`、`flying` 追加 `tick_end` 空包；保留原返回值和原包异常。补包异常被兜底。
 - 按发包时的 `client.version` 查询 mineflayer 同依赖树的 minecraft-data；自动探测完成后版本改变会重新判定，不在 createBot 返回时固定能力。
 - 从版本元数据获取 1.21.2 的协议号作为下界，并核查当前 play/toServer 映射确有 `tick_end`。旧版及未知数据均不发包。部分数据版本按名称查 1.21.2 会回落至 1.21，因此先转协议号再取数据。
 - 无定时器、无额外生命周期监听，不修改断线重连、强制停止或指令白名单。
+
+## 跟进与移除条件
+
+- 升级 mineflayer 时检查它是否已在自己的 tick 循环发送 `client_tick_end`。用升级后的依赖验证原生发包后，移除 `wrapMovementTickEnd` 及其调用、`selfcheck.mjs` 中针对包装层的 3 条断言，并更新 CHANGELOG、模块文档和备忘索引。
+- 升级 minecraft-data 时跑 `node selfcheck.mjs`，确认 3 条 `tick_end` 断言通过。兼容层会捕获协议表读取异常，数据结构变化时可能静默停止补包。
+- 验证原生 26.3 连接前，先确认 `mcData(777)` 能返回协议数据。
 
 ## 回归
 

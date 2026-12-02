@@ -17,6 +17,7 @@ whale_craft 是 DSH（DeepSeek Harness）原生插件：把无头 Minecraft 机�
 | **动手前必读**：本机环境硬约束、隔离铁律、调试 | `agent-docs/dev-workflow.md` |
 | 发版 | `agent-docs/release.md` |
 | 想动"看起来奇怪"的代码前 | `agent-docs/history.md`（版本史 / P0 事故档案） |
+| 跟进上游问题或检查临时补丁能否移除 | [开发备忘](agent-docs/memos/README.md) |
 
 > 内部文档分两处，别放混：
 > · `agent-docs/` —— **主要给 agent 看**（人类一般不看），完全由 agent 维护、与项目记忆对齐；写调研/机制/流程/代码地图

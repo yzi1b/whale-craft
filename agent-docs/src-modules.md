@@ -33,7 +33,7 @@
 - **事件清单**：`spawn {sub,position,gamemode}`、`offline`、`reconnect {sub}`、`death {position}`、`damage {damage,type,source,health,position}`（每次实际掉血；1.20+ 从 `damage_event`/动态注册表解析类型）、`chat {who,text}`、`selfChat {who,text}`、`system {text}`（含现代协议以 `profileless_chat` 发送的 `/say` 广播）、观察器 `playerJoin/playerLeave {who}`、`teleport`（mineflayer `forcedMove`，无距离阈值）、`pushed`（仅水平 X/Z 非自主位移；自走/自飞、纯垂直移动和已识别传送均排除；事件引擎再按 `minDistance` 过滤并用 `once` 分轮）、`fallStart/fallEnd`（`physicsTick` 高频采样；达到有效配置的 `self.fall.start.minHeight` 才成对产出；传送与安全下降会重置/结束追踪）、`pickup {item,count,data?}`（直接消费服务端 `collect` 包；一包/一掉落实体/一事件，不跨事件合并；数量优先 `pickupItemCount`）、`log`。
   - ⚠️ **core 没有 `heartbeat` 事件** —— 心跳是看门狗配置项，靠 `stats.lastEventAt` 判。
 - **聊天识别**（`wireChatEvents`/`#playerChatFrom`）：`position==='chat'` 先缓存渲染文本，再由原始 `player_chat` 归为玩家聊天、`profileless_chat` 归为 `/say` 等系统广播，避免重复或漏报；`game_info` 必 system；其余先试玩家聊天判据（`chat.type.text` / `chat.type.team.*` / `commands.message.display.incoming` / 兜底渲染形状正则 `<who> text`）——覆盖"被服务端塞进 system 位置的玩家聊天"。
-- **移动包 tick_end workaround**（mineflayer [#4189](https://github.com/PrismarineJS/mineflayer/issues/4189)）：`wrapMovementTickEnd(bot)` 在每次 `createBot` 后包装新 client 的 `write`；`position/position_look/look/flying` 原包返回后追加空 `tick_end`，返回值与原包异常保持不变，补包异常兜底。按发包时的 `client.version` 缓存能力（自动探测异步更新）；从同栈 minecraft-data 元数据取 1.21.2 协议号，并确认当前 play/toServer 映射确有 tick_end，旧版/未知协议禁发。名称 `1.21.2` 在部分数据版本会错误回落到 1.21，须先按元数据协议号解析。无定时器/监听器，不改变停止与重连。自检覆盖四类包、版本切换、异常、重建及真实序列化；本机依赖仅支持到 26.1，本修复不等于增加上游尚无数据的版本支持。
+- **移动包兼容层**由 `wrapMovementTickEnd(bot)` 在每次 `createBot` 后装到新 client。协议护栏、回归及移除条件见[移动包 tick_end 兼容层](memos/movement-tick-end.md)。
 - **按键上报兼容层（`player_input`，为 26.2 加的）已于 2026-10-02 整体移除**：上游还连不了 26.2（mineflayer 4.39.0 的 testedVersions 只到 26.1；minecraft-data 3.117.0 只有元数据、无数据目录），半吊子支持先撤。将来重建**必须**沿用"先查后发"护栏——教训见 [history.md](history.md)（protodef 对未知包名不报错，写出 `02 00 00` 会被服务端当 `accept_teleportation` → 秒踢）。
 - **动作方法**（全部经 `#t()` 超时包装，超时/中断自动松 7 个控制位）：`walkTo`（arrive 1.6、|dy|≤1.5、一直按 forward、1.2s 无进展跳）、`flyTo`（仅创造，finally 必 `stopFlying` 恢复重力）、`dig`（自动换收割工具；返回 requested/succeeded/failed + 逐项结果）、`placeBlock`（判据链：选块→缺货自动给→距离>5.5 直接抛"够不着"→目标必须 `canPlaceInto`（boundingBox 'empty'，水/岩浆/草花可放）→ 找 6 邻域参照→**复验 `blockAt` 才报 placed**）、`breakBlock`（复验 `now!==name` 才报 broken）、`build`（只累计 `placed:true`）、`giveItem`（协议级 `creative.setInventorySlot`）、`clearInventory`、`useBlock`、`attack`、`tossItem`、`runSequence`（≤64 步；识别 arrived/placed/broken/failed 的语义失败，见工具表）、`command`（必须 `/` 开头，带 allow 回调）、`chatSay`。物品统一经 `itemView()` 输出 `{name,count,slot?}`。
 - **观察**：`scan` / `heightmap`（R≤96）/ `mapImage`（RGBA，白框标自己）/ `entities` / `inventory`（held/items 为结构化物品）/ `waitForChunks`（默认 20s；`blockAt` 脚下出现即算到）/ `status()`（含 ghost 特判）/ `connectionView()`（只出 host/port/**version**，不带账号）/ `context({survival})`（游戏上下文；装备为结构化物品）/ `players()`（tab 名/档案名/uuid）/ `heightGrid·heightImage·heightGlyphs`（mc_height 高度/地势图；`surfaceY` 单列地表 Y）。
@@ -222,17 +222,8 @@
 - 内置 validator：宿主 `validateJsonSchemaValue` 的子集，违规文案/路径逐字对齐（`"arguments" must be an object` 等）；违规抛 `BuiltinToolArgsError`（name=`ToolArgsError`、code=`INVALID_ARGS`）。⚠️ 它不是宿主 `HarnessError` 子类（拿不到宿主类）——宿主显示层会退化成通用错误，文案保持一致（任务书认可的退化）。
 - 自检：段 A 直接与宿主编译器对拍；段 B 用 `tools/no-host-init.mjs`（module.register 解析钩子）屏蔽两个包，子进程**整树自检** + 35 个工具注册形状**逐字比对**。CI 另有 `tools/check-standalone-import.mjs`（干净安装 import 回归；改回静态 import 必红）。
 
-## 16b. `src/host/resolver-shim.mjs` —— 宿主解析器兜底（绕过 DSH rc.2 的 bug；2026-10-06）
-
-> **纯副作用模块**（无导出）：`index.js` 的**第一条 import**，必须排在 `./src/minecraft/core.mjs`（→ mineflayer）之前（ESM 按 import 顺序求值）。事故档案见 [history.md](history.md) F14。
-
-- **症状**：从 npm/registry 安装（**非 link**）的插件一律 `failed to import`、整个不激活；link 调试正常。
-- **根因**：宿主 `dsh-app-boot` 的 `ResolutionRouter.routeScoped` 对 **link 层提前 `routeLinked` 返回**、**非 link 层**才走 `for (const p of createRequire(parent).resolve.paths(name))`；`readable-stream@4` 的 `require('process/')`（尾部斜杠）使 `resolve.paths` 返回 **null** ⇒ `for...of null` 抛 `TypeError`。插件加载 mineflayer（依赖链含 readable-stream）时即炸。
-- **修法**：包一层 `Module._resolveFilename`——先原样调宿主那份；**只在它抛该特定 TypeError 时**兜底（去尾斜杠后是内置名 ⇒ 直接返回；否则退回 `_findPath`）。其余请求行为逐字不变。
-- ⚠️ 对宿主内部的 monkey-patch，属**临时手段**；DSH 修好后删除（history.md §4 待办有记）。
-
 ## 16. 模块依赖与不变式
 
-- 模块间 import：`core.mjs` / `config.mjs → @deepseek-ai/dsh-home-paths`（官方数据根解析）；`webfetch.mjs` / `webget.mjs` **不依赖任何模块**（纯文本转换 / 自带公网抓取，index.js 组装）；`tool-def.mjs` 自解析宿主包（可缺省）；index.js 组装其余；`resolver-shim.mjs` 无导出、纯副作用（index.js 首条 import，必须早于其余全部）。
+- 模块间 import：`core.mjs` / `config.mjs → @deepseek-ai/dsh-home-paths`（官方数据根解析）；`webfetch.mjs` / `webget.mjs` **不依赖任何模块**（纯文本转换 / 自带公网抓取，index.js 组装）；`tool-def.mjs` 自解析宿主包（可缺省）；index.js 组装其余；`resolver-shim.mjs` 无导出，由 `index.js` 的第一条 import 加载。原因和移除条件见 [DSH 宿主 CJS 解析兼容层](memos/dsh-cjs-resolver.md)。
 - 记忆根定位（index.js `memoryRootFor`）：**就是** `<会话 cwd>/.whale-craft`；没有会话工作区 → `null`（无兜底目录、无 env/config 重定向 —— 2026-10-08 删掉旧的 `WHALE_CRAFT_MEMORY_DIR` 与 `config.memoryDir`）。
 - 跨模块不变式：① 记忆路径全过 `safePath`，受保护文件（RULES/AGENTS/config.json）**可读不可写**（写类方法拒绝）；② 凭据只进宿主凭据服务，`view()`/工具返回/HTTP 永不见；③ 插件不再自建文件服务（图片/文件交付走宿主原生 `/api/file` + `present`）；④ LAN 只被动听；⑤ ping 永不 reject；⑥ 一切写给模型的注入都是"提示行"。

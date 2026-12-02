@@ -3,7 +3,7 @@
 > 面向接手本仓库的 AI agent（**只给 agent 看、由 agent 维护**；需要人看的底层设计放 [`dev-docs/`](../dev-docs/)）。**先读这一页**，再按需进入各专题。
 > 仓库根有一份 [`AGENTS.md`](../AGENTS.md) 作为引导入口（DSH 宿主会把根 `AGENTS.md` 当工作区指令自动注入），
 > 它只放"先读这里 + 最硬的几条铁律 + 验证命令"，完整地图与铁律速查以本页为准。
-> 快照：whale_craft **0.2.0-beta.4**（开发中）；最低宿主为 **DSH 0.2.2-rc.1**，运行时只走声明式 preset 与 0.2.2 服务/事件契约。旧目录式 preset 代码已删除，仅保留用户数据迁移。registry 安装的 CJS resolver 宿主 bug 仍由 `src/host/resolver-shim.mjs` 临时规避（见 history.md F14）。
+> 快照：whale_craft **0.2.0-beta.4**（开发中）；最低宿主为 **DSH 0.2.2-rc.1**，运行时只走声明式 preset 与 0.2.2 服务/事件契约。旧目录式 preset 代码已删除，仅保留用户数据迁移。
 > 本文档写"机制与不变式（为什么）"；**细节以代码为准**，文档负责给地图与避坑指引。
 
 ## 项目一句话
@@ -52,7 +52,7 @@ DSH（DeepSeek Harness）原生插件：把一台无头 Minecraft 机器人（mi
 | [prompt-translation.md](prompt-translation.md) | 提示词翻译的术语表、正文范围及增量维护约定 | 翻译或更新提示词时 |
 | [prompt-segment.md](../dev-docs/prompt-system/prompt-segment.md) | 内置提示词片段格式、投递契约与会话元数据 | 改提示词注入时 |
 | [src-modules.md](src-modules.md) | src/ 模块参考：导出、语义、不变式、坑（含移动包 tick_end 兼容层） | 改某个模块时 |
-| [movement-tick-end.md](../dev-docs/movement-tick-end.md) | mineflayer #4189 插件层修复、协议护栏及验收方法 | 调整移动发包时 |
+| [开发备忘](memos/README.md) | agent 维护的上游问题、临时补丁和后续验收事项 | 升级宿主或依赖、检查临时补丁能否移除时 |
 | [client-ui.md](client-ui.md) | 浏览器半端：插槽扩展点、**图标约定**、root vs 会话作用域 | 改 client.js / 加 UI 入口时 |
 | [dev-workflow.md](dev-workflow.md) | 本机环境硬约束、隔离铁律、自检、调试、升级敏感点 | **动手前必读** |
 | [release.md](release.md) | 发版流程（tag / CI / npm 手动发）—— **发版唯一权威文档**（原根 `RELEASING.md` 已并入） | 发版时 |

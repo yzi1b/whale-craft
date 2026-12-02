@@ -58,7 +58,7 @@
 | D4 | 离线账户用假 token 做 session join → `ForbiddenOperationException`（2026-09-17 真炸） | 离线模式不该走 session join | `sessionFlags(mode)`：offline 的 `haveCredentials/useAccessToken=false` |
 | D5 | 顶号（同账号另开）连接失败 | `already connected|already logged` | 建连 <9s 时最多重试 4 次 × 3.5s |
 | D6 | yggdrasil 库新旧回调不兼容 → 悬空 rejection | 老式回调调用方 vs 新 async 库 | `wrapYggdrasilServer` 兼容层 + `takeAuthJoinError` 捞错 |
-| D7 | 进 Paper 26.3 约 **1.5 秒即被踢**：`Invalid move player packet received`（issue #10 / PR #11 @ProgramCX，2026-11-21） | **上游 mineflayer 的缺陷，不是本插件**：26.3 起服务端强制"每 tick 只允许一个位置包"，而该计数**只在收到 serverbound `client_tick_end` 时复位**；原版客户端 1.21.2+ 每个物理 tick 结束都发，mineflayer 4.x 从不发 ⇒ **任何** bot 都在第二个移动包上被踢（[mineflayer#4189](https://github.com/PrismarineJS/mineflayer/issues/4189)） | `src/minecraft/core.mjs` 新增 `wrapMovementTickEnd(bot)`：每次 `createBot()` 后包装 `client.write`，`position`/`position_look`/`look`/`flying` 原包**成功返回后**补发空 `tick_end`；按发包时的 `client.version` 换成协议号，**≥1.21.2（768）且 `play/toServer` 映射里确有 `tick_end` 才发**，旧版/未知数据一律禁发（protodef 对未知包名会静默编码，不能只靠 try/catch）；原包异常原样抛出、不补包，补包异常兜底；无定时器、不改重连/停止。自检 3 条（含真实 `minecraft-protocol` 序列化）。**边界：只对 Via 协商到 ≥1.21.2 的服有效，原生 26.3（协议 777）minecraft-data 尚无数据，仍连不上** |
+| D7 | 进 Paper 26.3 约 **1.5 秒即被踢**，报 `Invalid move player packet received`（issue #10 / PR #11 @ProgramCX，2026-11-21） | 服务端收到 `client_tick_end` 才重置移动包计数，mineflayer 当时缺少该包 | [移动包 tick_end 兼容层](memos/movement-tick-end.md) |
 
 ### E. 状态同步系（0.1.7 集中修）
 
@@ -84,7 +84,7 @@
 | F11 | 官方 dsh-desktop / 干净安装上插件 **`failed to import`**（issue #5，2026-10-04） | `index.js` 顶层**静态** import 两个 optional peer（`@deepseek-ai/dsh-tools`/`schemastery`）——包管理器永不装、desktop 上宿主包在 `app.asar` 里喂不进来 ⇒ 模块**链接期**失败（与 B1 的 dsh-llm 漏依赖同族，这次是"包在宿主里但插件解析不到"）。修法：两个包全部**可缺省**（`src/host/tool-def.mjs` 宿主优先/内置兜底；Config 拿不到 schemastery 就**不导出**、apply 自己兜默认值）。**本机 link 安装测不出来** ⇒ 新增"无宿主模拟"子进程自检 + CI 干净安装回归（已反证：改回静态 import 必红） |
 | F12 | v4 会话格式下**提示词注入/看门狗唤醒整轮失败** + 看门狗 job 挂不上（PR #2 @swan3146 的真机实验；2026-10-04 核实并修） | ① `source.kind` 写死 V3 包装值 `'plugin'`，**v4 准入点名拒绝**（规范值 `plugin:whale_craft`，宿主 `createUserMessage` 对 source 原样透传不修正）；② jobs 的 `owner`/`caller` 只认**会话 id 字符串**（`resolveOwner()` 拿它查 agents 注册表 `agents.get(session)`、`assertAccess()` 按 `job.owner.id === caller` 比对）——传 agent 对象 ⇒ job 挂不上（静默降级"无 job 模式"）、kill 被判"别人的 job"。两条都拿 desktop 0.2.0-rc.2 的 `app.asar` 逐字核对过（本机会话文件即 `session.v4.jsonl.zstd`）。修法：两处 source 改 v4 规范值；start/kill/list 全改传 `agent.id`，拿不到 id 不挂无主 job |
 | F13 | 部分 DSH 版本上**切不进 MC 模式**：`persona … invalid config: - $text missing required value`（0.1.3） | persona 的"人设正文"字段名**跨 DSH 版本变过**（老版 `text`、新版 `prefix`），而 `ensureMcPreset` 此前写死 `prefix`。修法：键名**跟着该部署自带的源 preset 走**（源用 `text` 就用 `text`），只替换正文值、绝不新增对方 schema 里没有的键；认不出结构就一行都不动并记日志。启动自检对**插件自建的** preset 做键名核对与自动修复（`MC_PRESET_SPEC` 升版会重建），手写/改过的那份一律不碰 |
-| F14 | **从 npm/registry 安装（非 link）的插件一律 `failed to import`**、整个不激活；**本机 link 调试却正常**（2026-10-06；issue #5 里 @Pub-Polaris 已顺带点出） | 宿主 `dsh-app-boot` 用 `ResolutionRouter` 补丁了 CJS `Module._resolveFilename`；其 `routeScoped()`（`lib/index.js` 约 1422 行）**对 link 层提前 `routeLinked` 返回、只有非 link 层**才走 `for (const p of createRequire(parent).resolve.paths(name))`。而 `readable-stream@4` 里是 `require('process/')`（**尾部带斜杠**，它留给打包器的写法）——普通 Node 把 `process/` 当内置 `process`，但 `resolve.paths('process/')` 返回 **null** ⇒ `for...of null` 抛 `TypeError: createRequire.resolve.paths is not a function or its return value is not iterable`。插件加载 mineflayer（依赖链含 readable-stream）时即炸 ⇒ bundle 拿不到 fiber、宿主只报一句 `failed to import`（本机 link 安装测不出）。**宿主 bug、与本插件无关**（issue #5 里已单独报给 DSH）。修法：`src/host/resolver-shim.mjs`（`index.js` 首条 import，必须早于 core.mjs）包一层 `_resolveFilename`，只在该 TypeError 时兜底 |
+| F14 | 从 npm/registry 安装后 `failed to import`，本机 link 安装正常（2026-10-06，issue #5） | DSH 宿主的 CJS 解析器遍历了 `require.resolve.paths()` 返回的 `null`。临时补丁及移除条件见 [DSH 宿主 CJS 解析兼容层](memos/dsh-cjs-resolver.md) |
 | F15 | `mc_kit_memory` 被删（2026-10-07） | 与宿主受限文件工具（read/write/edit/glob/grep/read_image，guard 已限在 `.whale-craft/` 内）功能重叠 —— **删工具不删模型**：固定目录、README 索引、`MemoryStore`（`src/memory.mjs`）与自检单元测试保留（索引注入见 F16）。自检改留 "mc_kit_memory 已移除" 断言防回归。已知缺口（等宿主补）：宿主暂无删文件工具、无二进制 `put` |
 | F16 | README 记忆索引的**自动注入**被删（2026-10-07，紧随 F15） | 用户："把 readme.md 自动注入也移除掉吧。"——工具删掉后，那条每会话注入的索引（`memoryIndexText` → `.whale-craft/README.md` 插件提示行）也随之去掉。保留的只有**目录约定**：固定 `.whale-craft/`、`README.md` 由 agent 按 RULES.md 自行阅读/维护。注入条数 3→2（行事准则 + 版本提示）。连带清掉：`memoryIndexText`、`reconcileNotices` 的第 ④ 项、`noticeRelCandidates` 的 README 行、diag 的 `memoryIndex`/`memory-index` 键、能力探针的 `memory-index`。自检改留 "记忆索引不再自动注入（memoryIndexText 已删）" 断言。`MemoryStore.indexText/renderTree/list` 自此无生产消费方（保留为库） |
 | F17 | 新增 `mc_kit_fs`（文件系统：copy/move/delete/make_dir，2026-10-08） | 补 F15/F16 之后缺的"删文件/目录、复制二进制、建目录"（宿主受限文件工具没有这些）。**用户拍板三条**：① 沙箱按模式——MC 限 `.whale-craft/`、MC+ 放工作区（相对路径基准=工作区根）；② **符号链接保留为链接、不跟随**；③ 末尾 `/*` 通配只选**直接**子项、`to` 不存在自动建；受保护文件/凭据**一律拒删**（通配命中则跳过报告）。实现：新 `src/files/fsops.mjs`（纯函数：包含式校验 + 父链 realpath 复查防越界链接；`cpSync{dereference:false,verbatimSymlinks:true}`；delete 走 `lstat`）为**权威防线**，guard 新增 `mc_kit_fs` 分支（沙箱 + 受保护/凭据）为**第二道锁**；`protected.mjs` 提出 `CREDENTIAL_PATH_RE`/`SECRETS_DIR_RE` 供 guard 与 fsops 共用。自检留：fsops 单测（通配/符号链接保留/越界拒/受保护拒）+ guard 越界/凭据/受保护断言 |
@@ -121,7 +121,6 @@
 | 宿主包（`dsh-tools`/`schemastery`）**可缺省**，不塞进 `dependencies` | 塞 dependencies 会在 profile 里装出**第二份** Tool/schema，破坏"全进程单实例"语义（这正是它们当初被改成 optional peer 的原因）；宿主拿不到时用自带等价实现兜底，编译形状与报错文案**逐字对齐宿主**、由"无宿主模拟"自检钉死 |
 | `check-core` 抓"私有字段一致性" | 大文件少换行 → V8 提前结束 class → 报误导性错误；`config.mjs` 两行粘连只有动态 import 才炸 |
 | selfcheck 末尾恒 `exit(0)`、几乎不用 assert 库 | 设计成"人可读的 ✅ 清单"；只有 apply() 抛错才红——它定位是**回归护栏 + 文档**，不是严苛测试框架 |
-| 用 monkey-patch 宿主 `Module._resolveFilename`（`src/host/resolver-shim.mjs`）绕过 DSH rc.2 的 resolver bug | 宿主 `routeScoped` 对**非 link** 插件的 `require('process/')` 会崩，导致 registry 装出的插件整个不加载；bug 在宿主、我们改不了，而 registry 安装是主要分发方式。shim **只在原函数抛该特定 TypeError 时**兜底、其余请求逐字透传；属临时手段，宿主修好后删除（见 F14 与 §4 待办） |
 
 ## 4. 待办 / 已知边界
 
@@ -131,8 +130,4 @@
 - `mc_move/mc_act/mc_build` 官方定性"不成熟"（版本硬提示词里让 AI 优先 `mc_command`）。
 - 工具描述与文档目前中文。
 - 能连的 MC 版本取决于依赖里的 mineflayer（想连新版本可自行替换）。
-- **🔴 待办（等 DSH 修好 F14 的 resolver bug 后）**：删掉 `src/host/resolver-shim.mjs` + `index.js` 首条 `import './src/host/resolver-shim.mjs'`（连同 `src-modules.md` §16b 与本节这条），并记一条 CHANGELOG。判据：**registry（非 link）安装的插件加载 mineflayer 不再 `failed to import`**。
-- **🔭 观察项（上游 mineflayer #4189，见 §2 D7）——需要定期回看**：该 tick_end 兼容层是**给上游打补丁**，不是本插件的正式能力。
-  - **上游修好即拆**：判据 = mineflayer 在自己的 tick 循环里发 `client_tick_end`（[PrismarineJS/mineflayer#4189](https://github.com/PrismarineJS/mineflayer/issues/4189) 关闭/合并）。届时删除 `src/minecraft/core.mjs` 的 `wrapMovementTickEnd` 与其调用、`selfcheck.mjs` 的 3 条 tick_end 断言、`dev-docs/movement-tick-end.md`、`src-modules.md` 对应说明，并记一条 CHANGELOG。
-  - **上游补数据即复验**：minecraft-data 收录 26.3（协议 777）后，确认 `mcData(777)` 非 null 再谈"支持原生 26.3"。
-  - **静默失效风险**：这层靠 `catch {}` 降级，`minecraft-data` 协议表结构一变就悄悄不发包、**不报错**——升级依赖后必须跑 `node selfcheck.mjs` 看那 3 条断言（见 dev-workflow.md §6.1）。
+- 上游问题与临时补丁的跟进见[开发备忘](memos/README.md)。
