@@ -838,20 +838,19 @@ select[data-wc-in]{appearance:none;padding-right:22px;
         },
         React.createElement(RunIcon, { size: 15 }),
         '连接到MC'),
-        React.createElement(McConnectModal, { open, onClose: () => setOpen(false), sessionId: sid, asUser: false }),
+        React.createElement(McConnectModal, { open, onClose: () => setOpen(false), sessionId: sid }),
       )
     }
 
     /**
      * 「连接到MC」的 React 宿主：给 hero 的纯 DOM 按钮用（订阅 connectBus）。
-     * 🔴 **新对话页**：提示词注入在新会话里不灵 → 改走"**模拟玩家发言**"（`asUser: true`，
-     *    正文前加 `[system] `）；对话中（标题条那个）仍走插件提示行。
+     * 新对话页与标题条入口都由后端发送 `[quick]` 开头的普通用户消息。
      */
     function McConnectHost(props) {
       const [open, setOpen] = React.useState(false)
       React.useEffect(() => connectBus.subscribe(() => setOpen(true)), [])
       const sessionId = props?.sessionId ?? props?.session?.id ?? null
-      return React.createElement(McConnectModal, { open, onClose: () => setOpen(false), sessionId, asUser: true })
+      return React.createElement(McConnectModal, { open, onClose: () => setOpen(false), sessionId })
     }
 
     /* ==================================================================
@@ -1674,7 +1673,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
      * 「连接到MC」模态框（2026-10-04）
      * ----------------------------------------------------------------
      * 受控（`open` / `onClose`）。点「连接」或点局域网行 →
-     *   `POST /api/mc/connect`：**插件注入提示词并让该会话跑一轮**（真正的连接由 LLM 去调
+     *   `POST /api/mc/connect`：发送普通用户快速指令并让该会话跑一轮（真正的连接由 LLM 去调
      *   `mc_connect`）；本组件**不自己连**。历史只记**手动输入**的地址，局域网直连不记。
      * 「添加/管理」→ 在**本弹窗之上**叠一个受控的设置弹窗（`initialTab='accounts'`）。
      * ================================================================== */
@@ -1744,7 +1743,7 @@ select[data-wc-in]{appearance:none;padding-right:22px;
         const a = String(addr ?? '').trim()
         if (!a) { setError('请先填服务器地址'); return }
         setBusy(true); setError('')
-        apiPost('/api/mc/connect', { sessionId, address: a, accountId, via, asUser: props?.asUser === true })
+        apiPost('/api/mc/connect', { sessionId, address: a, accountId, via })
           .then(() => { if (via !== 'lan') refreshHistory(); closeAll() })
           .catch((e) => setError(errorText(e)))
           .finally(() => setBusy(false))

@@ -143,9 +143,9 @@
 - `ServerHistory({dir})`：`list()` / `record(addr)`（**去重 + 最近优先 + 封顶 `MAX_SERVERS=20`**）/ `remove(addr)`；读宽容（坏文件按空跑）、写失败只记 `lastError`。
 - **只存地址字符串**（不存账户/凭据）。**只有手动点「连接」才 `record`**；局域网直连不记（调用方保证）。
 
-## 13c. `src/prompt/connect-prompt.mjs` —— 「连接到MC」注入的提示词
+## 13c. `src/prompt/connect-prompt.mjs` —— 「连接到MC」快速指令正文
 
-- `buildConnectPrompt({address, account, via})` → 英文正文（`via='lan'` 时追加"该地址在局域网、可能是临时的"一行）。
+- `buildConnectPrompt({address, account, via})` → 英文正文（`via='lan'` 时追加"该地址在局域网、可能是临时的"一行）。投递处统一加 `[quick] ` 前缀，以普通用户消息发送；新对话与已有对话无分支。
 - **追加插槽 `CONNECT_PROMPT_APPENDERS`**：`(ctx)=>string` 的数组，非空即按序追加（"因属性追加提示词"的扩展点，默认空）。
 - 可读版本同步在 `../dev-docs/prompt/quick/connect_to_mc.md`（**改一处要改两处**）。
 

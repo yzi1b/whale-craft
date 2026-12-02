@@ -1100,10 +1100,9 @@ export function apply(ctx, rawConfig) {
       return sendJson(res, 200, { ok: true, ...result })
     }
 
-    /* ── 「连接到MC」弹窗点「连接」/ 局域网行：**注入提示词 + 让该会话跑一轮** ──────────
-     * 🔴 这里**只注入、不真连**：真正的连接由 LLM 去调 `mc_connect` 完成（用户 2026-10-04 定）。
-     * 🔴 注入走**插件提示行**（`source.kind='plugin:whale_craft'`），**绝不冒充用户发言**；
-     *    唤醒范式照抄看门狗（steer：空闲起一轮、运行中插话）。
+    /* ── 「连接到MC」弹窗点「连接」/ 局域网行：发送用户快速指令 ──────────
+     * 真正的连接由 LLM 去调 `mc_connect` 完成；这里统一发 `[quick]` 开头的普通用户消息。
+     * 新对话与已有对话都走相同路径（steer：空闲起一轮、运行中插话）。
      * 历史只记**手动输入**的地址（`via!=='lan'`）；局域网直连不记。 */
     if (req.method === 'POST' && path === '/api/mc/connect') {
       const body = await readJsonBody(req)
@@ -1117,22 +1116,12 @@ export function apply(ctx, rawConfig) {
       const acc = accounts.resolve(String(body.accountId ?? '').trim() || null)
       const view = acc ? accounts.view(acc) : null
       const accountLabel = view ? `${view.name} (id: ${view.innerID})` : '(默认账户)'
-      const asUser = body.asUser === true
       const text = buildConnectPrompt({ address, account: accountLabel, via })
       if (via !== 'lan') serverHistory.record(address)
-      /**
-       * 🔴 **新对话页**（`asUser:true`）：插件提示行在新会话里不灵（实测）⇒ **模拟玩家发言**：
-       *    来源 `kind:'user'`、正文前加 `[system] `。**对话中**仍走插件提示行（`plugin:whale_craft` + notice）。
-       */
-      const message = asUser
-        ? userMessage({ content: [{ type: 'text', text: `[system] ${text}` }], source: { kind: 'user' } })
-        : userMessage({
-          content: [{ type: 'text', text }],
-          source: { kind: 'plugin:whale_craft', form: 'notice', type: 'quick-connect', summary: `连接到MC：${address}`.slice(0, 120) },
-        })
+      const message = userMessage({ content: [{ type: 'text', text: `[quick] ${text}` }], source: { kind: 'user' } })
       agent.steer(message)
-      logLine(`连接到MC：已${asUser ? '投递玩家消息' : '注入提示词'}（${address}｜${accountLabel}｜via=${via}）`)
-      return sendJson(res, 200, { ok: true, injected: true, asUser, address, account: accountLabel })
+      logLine(`连接到MC：已发送用户快速指令（${address}｜${accountLabel}｜via=${via}）`)
+      return sendJson(res, 200, { ok: true, injected: true, asUser: true, address, account: accountLabel })
     }
 
     /* ── 「创建MC+分支」：fork 一条分支 + 把新会话模式改成 MC+（详见 forkMcPlusBranch）── */
@@ -3052,8 +3041,7 @@ export function apply(ctx, rawConfig) {
     try {
       if (decision?.kind !== 'enter' || !isMcModeAgent(agent) || !workspaceOf(agent)) return decision
       const messages = decision.messages ?? []
-      const manual = messages.some(({ source }) => source?.kind === 'user'
-        || (source?.kind === 'plugin:whale_craft' && source.type === 'quick-connect'))
+      const manual = messages.some(({ source }) => source?.kind === 'user')
       const { todo } = reconcileNotices(agent)
       const batch = agent.session && segmentNotice(agent.session, manual)
       if (!todo.length && !batch) return decision

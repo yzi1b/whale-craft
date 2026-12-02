@@ -169,12 +169,11 @@ kind 变化先 release 再套新）：
 | `/api/mc/config`（GET/PATCH） | 全局配置读写，附设置标题栏用的工作区名称和存在状态 |
 | `/api/mc/servers`（GET/POST/DELETE） | 「连接到MC」的**服务器历史**（全局 `<状态目录>/servers.json`，只存地址字符串；**不走闸门**） |
 | POST `/api/mc/lan` | 「连接到MC」的**局域网探测**（后端多播监听 + 逐个 `statusPing` 拿在线人数；**不走闸门**） |
-| POST `/api/mc/connect` | 「连接到MC」点连接：**注入 + `agent.steer` 让该会话跑一轮**（**不自己连**，由 LLM 调 `mc_connect`）；**手动**连接才记历史。`asUser:true`（新对话页）→ 投**玩家消息**（`kind:'user'`，正文前 `[system] `）；否则走插件提示行 |
+| POST `/api/mc/connect` | 「连接到MC」点连接：统一发送 `[quick] ` 开头的普通用户消息（`source.kind='user'`），通过 `agent.steer` 起一轮或插话，由 LLM 调 `mc_connect`；手动连接才记历史 |
 | POST `/api/mc/branch-plus` | 「创建MC+分支」：**fork 一条分支 + 把新会话改成 MC+**（`{sessionId, messageId}`；`messageId` 反查 `atSeq` 对齐原生落点）。见下 |
 
 - **设置类 API 的错误形态统一 200 + `{ok:false, error, needUserAction?, hint?}`**（前端 `apiFetch` 要求 `payload.ok===true`）。
-- **「连接到MC」的注入时机（2026-10-04）**：`/api/mc/connect` 只**注入 + 唤醒**——`agent.steer(message)`（空闲起一轮、运行中插话）。正文由 `src/prompt/connect-prompt.mjs` 组装（追加插槽 `CONNECT_PROMPT_APPENDERS`）。历史只记 `via!=='lan'` 的地址（`src/config/serverhistory.mjs`，全局 `servers.json`）。
-  ⚠️ **对话中**用插件提示行（`source.kind='plugin:whale_craft'` + notice，**绝不冒充用户**）；**新对话页**（`asUser:true`）改用**玩家消息**（`kind:'user'` + 正文前 `[system] `）——用户明确要求的例外，因为在全新会话里插件提示行不触发那一轮。
+- **「连接到MC」的发送路径**：`/api/mc/connect` 通过 `agent.steer(message)` 发送普通用户快速指令（空闲起一轮、运行中插话）。新对话页与已有对话一律使用 `source.kind='user'`，正文前加 `[quick] `，无需片段提示词检查等系统专门适配。正文由 `src/prompt/connect-prompt.mjs` 组装（追加插槽 `CONNECT_PROMPT_APPENDERS`）。历史只记 `via!=='lan'` 的地址（`src/config/serverhistory.mjs`，全局 `servers.json`）。
 - **「创建MC+分支」的改模式机制（2026-10-05）**：`POST /api/mc/branch-plus` 在宿主侧做三件事——
   ① `ctx.get('sessionController').fork({sessionId, atSeq})`；② 把新会话的 preset 改成 `minecraft-plus`；
   ③ 标题 +1（对齐原生分支「标题 (2)」，失败无妨）。`atSeq` 由 `messageId` 反查（`sessionQuery.observeSession`

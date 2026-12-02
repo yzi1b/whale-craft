@@ -15,7 +15,7 @@ DSH（DeepSeek Harness）原生插件：把一台无头 Minecraft 机器人（mi
 
 - **每会话独立实例**：每个会话（agent）有自己的 McBot；每个游戏会话独占结构化事件队列与看门狗。不同会话可连不同服务器、不同账号。
 - **事件唤醒只有一条通道**：游戏会话绑定的看门狗（绑定宿主 job → 结算/注入）；**不存在**跨会话唤醒。
-- **提示词只走"插件提示行"**：`source:{kind:'plugin:whale_craft',form:'notice'}`（v4 规范值），绝不冒充用户发言。
+- **提示词只走"插件提示行"**：`source:{kind:'plugin:whale_craft',form:'notice'}`（v4 规范值），绝不冒充用户发言。用户点击「连接到MC」产生的快速指令另走普通用户消息，统一以 `[quick] ` 开头（见 [client-ui.md](client-ui.md)）。
 - **凭据不进模型上下文**：密码/token 只写宿主凭据服务（`$DSH_HOME/.credentials.yaml`），工具返回/HTTP 永不携带。
 - **长期记忆** `<工作区>/.whale-craft/`：AI 用宿主文件工具维护文档树，按内置记忆片段的指引阅读和更新 `README.md` 索引。
 - **按工作区配置** `<工作区>/.whale-craft/config.json`：控制工作区根目录的 `AGENTS.md` 投递，对 MC 模式 AI 只读。

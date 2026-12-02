@@ -644,7 +644,8 @@ console.log('\n--- 状态条停止：只关闭游戏会话并投递结束提示 
   // ── 「MC设置」HTTP 接口（锁住 E2E 抓到的真 bug：**DELETE 也带 body，必须读**）──
   // 用带工作区的会话验证设置可读取工作区名称。
   const apiWs = (await import('node:fs')).mkdtempSync((await import('node:path')).join((await import('node:os')).tmpdir(), 'whale-apiws-'))
-  const apiAgent = { id: 'sess-API', session: { header: { cwd: apiWs } } }
+  const quickMessages = []
+  const apiAgent = { id: 'sess-API', session: { header: { cwd: apiWs } }, steer: (msg) => quickMessages.push(msg) }
   agents2 = { get: (id) => (id === 'sess-API' ? apiAgent : undefined) }
   const callApi = async (method, url, payload, sid = 'sess-API') => {
     const rq = new EventEmitter()
@@ -658,6 +659,14 @@ console.log('\n--- 状态条停止：只关闭游戏会话并投递结束提示 
     await p
     try { return JSON.parse(rs.body || '{}') } catch { return {} }
   }
+  // 快速连接统一使用普通用户消息；旧客户端传 asUser:false 也不再切换为插件提示行。
+  for (const [via, asUser] of [['manual', undefined], ['lan', true], ['manual', false]]) {
+    const out = await callApi('POST', '/api/mc/connect', { sessionId: 'sess-API', address: 'mc.example:25565', via, asUser })
+    const msg = quickMessages.at(-1)
+    const text = msg?.content?.[0]?.text ?? ''
+    console.log(`  ${out.ok && msg?.role === 'user' && msg?.source?.kind === 'user' && !msg.source.form && text.startsWith('[quick] Connect to the Minecraft server at mc.example:25565') && text.includes('mc_connect') && (via !== 'lan' || text.includes('local network')) ? '✅' : '❌'} 快速连接发普通用户消息（via=${via}, asUser=${asUser}），以 [quick] 开头`)
+  }
+  console.log(`  ${quickMessages.length === 3 ? '✅' : '❌'} 每次快速连接恰好发送一条消息`)
   const noSidApi = await (async () => {
     const rq = new EventEmitter()
     rq.method = 'GET'; rq.url = '/api/mc/config'; rq.headers = { host: '127.0.0.1:39999' }
@@ -3474,7 +3483,7 @@ console.log('\n--- 客户端 bundle（client.js 静态检查）---')
     ['版本支持由后端 `supported` 决定（占位 MC_VERSION_IN_RANGE 已删）', !/MC_VERSION_IN_RANGE/.test(code) && /lanVersionOk = \(s\) => s\?\.supported !== false/.test(code)],
     ['probeLan 每行带 supported（isVersionSupported 算好给前端）', /supported: isVersionSupported\(ok \? ping\.version : null\)/.test(readFileSync(new URL('./index.js', import.meta.url), 'utf8'))],
     ['版本不符 / 人满 → 点它弹错误框且**不发起连接**', /const clickLan/.test(code) && /版本不匹配/.test(code) && /服务器已满/.test(code)],
-    ['🔴 新对话页走**模拟玩家发言**（asUser + `[system] `）；对话中仍用插件提示行', /asUser: true/.test(code) && /asUser: false/.test(code) && /asUser: props\?\.asUser === true/.test(code)],
+    ['快速连接两处入口共用发送路径，不再传 asUser 分支', !/asUser/.test(code) && code.includes("apiPost('/api/mc/connect', { sessionId, address: a, accountId, via })")],
     ['输入框 box-sizing:border-box（否则比按钮高一点点）', /\[data-wc-cn-input\]\{box-sizing:border-box/.test(code)],
     ['地址行输入框与「连接」按钮**等高**（34px）', /\[data-wc-cn-input\]\{[^}]*height:34px/.test(code) && /\[data-wc-cn-actions\]\{[^}]*height:34px/.test(code)],
     ['错误提示**浮在地址上方留白**且 3s 自动消失', /data-wc-cn-error/.test(code) && /setTimeout\(\(\) => setError\(''\), 3000\)/.test(code)],

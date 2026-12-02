@@ -141,12 +141,11 @@ transform:scale(1.35)` **按图形自身**略微放大（**别放满**，放满�
 （受控打开时生效），并以 `nested: true` 渲染 → 遮罩加 `data-wc-nested`（z-index 1200）**叠在连接弹窗之上**；
 **必须是兄弟节点**（不能嵌在连接弹窗的遮罩里，否则点它会冒泡触发"点遮罩关闭"）。
 
-**点击「连接」/ 局域网卡片 → `POST /api/mc/connect`**：**注入 + 让该会话跑一轮**，
+**点击「连接」/ 局域网卡片 → `POST /api/mc/connect`**：发送普通用户快速指令，让该会话跑一轮，
 真正的连接由 LLM 调 `mc_connect` 完成（见 architecture.md；提示词在 `src/prompt/connect-prompt.mjs`，
-追加插槽 `CONNECT_PROMPT_APPENDERS`）。**两种投递方式**：
-- **对话中**（标题条入口）：插件提示行（`source.kind='plugin:whale_craft'`, notice）。
-- **新对话页**（hero 入口，`asUser: true`）：插件提示行在新会话里不灵（实测）⇒ **模拟玩家发言**
-  ——`source.kind='user'`，正文前加 **`[system] `**。⚠️ 这是**用户明确要求的**例外。
+追加插槽 `CONNECT_PROMPT_APPENDERS`）。新对话页和已有对话统一发送正文以 `[quick] ` 开头的普通用户消息
+（`source.kind='user'`），通过 `agent.steer` 起一轮或插话。不再传 `asUser`，也不使用插件提示行；
+片段提示词检查等系统自然按普通用户消息处理，无需快速指令特判。
 
 ## 🔴 弹窗约定：右上角关闭按钮（2026-10-04 用户定，其余弹窗照此）
 
