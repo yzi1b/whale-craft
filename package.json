@@ -50,7 +50,7 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "dependencies": {
-    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
     "mineflayer": "^4.37.1",
     "vec3": "^0.1.7"
   },
