@@ -46,6 +46,11 @@ try {
   // 宿主从 JS 入口向上找包清单；dist/package.json 会遮住根清单的客户端路径。
   const installed = join(dir, 'node_modules', 'whale_craft')
   const manifest = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))
+  // 插件页图标：DSH 的 readPluginMeta 读 package.json.icon（包内相对路径）；npm pack 漏了它 = 插件页没图标
+  const iconRel = typeof manifest.icon === 'string' ? manifest.icon : ''
+  if (!iconRel || !existsSync(join(installed, iconRel))) {
+    throw new Error(`发布包缺少 package.json.icon 或其指向的文件：${iconRel || '未声明'}`)
+  }
   const entryDir = dirname(join(installed, manifest.exports['.']))
   if (existsSync(join(entryDir, 'package.json')) || !existsSync(join(installed, manifest.exports['./client']))) {
     throw new Error('发布入口必须沿用根包清单，且客户端导出必须能定位到发布包内的文件')

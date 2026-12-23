@@ -44,6 +44,7 @@ DSH（DeepSeek Harness）原生插件：把一台无头 Minecraft 机器人（mi
 | `.dev/` | `dev.mjs` 的隔离 DSH_HOME（gitignored；含 `web-instance.json` pidfile） |
 | `logs/` | 自检日志（`selfcheck.log`）等，gitignored |
 | `docs/` | README 的图标与版本徽章：`icon.png`、`mc-version.svg`（MC 版本）、`npm-version.svg`（插件版本）；**改版本时要同步改这两处 SVG** |
+| `resource/` | DSH 插件页图标（`package.json.icon` → `resource/icon.png`，与 `docs/icon.png` 同一张图；`files` 白名单带上它） |
 
 ## 文档地图
 

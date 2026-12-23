@@ -2,6 +2,7 @@
   "name": "whale_craft",
   "version": "0.2.0-beta.4",
   "description": "让 DSH 加入 Minecraft 服务器游玩：有自己的游戏角色，能探索、建造、聊天。",
+  "icon": "resource/icon.png",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -45,6 +46,7 @@
     "tools",
     "extensions",
     "locale",
+    "resource",
     "README.md",
     "CHANGELOG.md",
     "THIRD_PARTY_NOTICES.md"

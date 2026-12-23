@@ -11,6 +11,7 @@
 - 【新增】接入 mineflayer-beyond 和 mc-data-beyond，增加 Minecraft Java 26.2、26.3、26.4 和 26.4.1 支持。移动 tick 结束包现在由 Mineflayer 发送。
 - 【修复】游戏协议栈依赖（mineflayer-beyond / mc-data-beyond）升级到 0.1.1，修复其包清单带 UTF-8 BOM 导致 DSH 启动时拒绝加载插件的问题。
 - 【修复】被踢原因与看门狗聊天记录中的玩家名显示为 `[object Object]`。1.20.3+ 的踢出原因与玩家名是 NBT 文本组件，现在按文本渲染（翻译键会按语言表翻译）。
+- 【新增】DSH 插件管理页现在显示鲸鱼图标（`package.json.icon` → `resource/icon.png`）。
 
 ## [0.2.0-beta.4] - 2026-12-02
 

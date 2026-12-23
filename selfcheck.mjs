@@ -3724,7 +3724,7 @@ console.log('\n--- 依赖面 + 打包完整性（mineflayer 是**依赖**不是"
   if (!mfVersion) console.log('  ⚠️ 依赖没解析到（先 npm install / pnpm install 再跑自检）')
 
   // ── 打包完整性：`files` 白名单差点把 selfcheck.mjs 漏出包（2026-09-16 真事：README 让人跑它，包里却根本没有）──
-  const { readdirSync, existsSync } = await import('node:fs')
+  const { readdirSync, existsSync, statSync } = await import('node:fs')
   const { fileURLToPath } = await import('node:url')
   const { join, relative, sep } = await import('node:path')
   const root = fileURLToPath(new URL('./', import.meta.url))
@@ -3739,6 +3739,10 @@ console.log('\n--- 依赖面 + 打包完整性（mineflayer 是**依赖**不是"
   const locEn = (() => { try { return JSON.parse(readFileSync(join(root, 'locale/en.json'), 'utf8')) } catch { return null } })()
   const locZh = (() => { try { return JSON.parse(readFileSync(join(root, 'locale/zh.json'), 'utf8')) } catch { return null } })()
   const localeFiles = (() => { try { return readdirSync(join(root, 'locale')).filter((n) => n.endsWith('.json')).sort() } catch { return [] } })()
+  // 插件页图标（DSH readPluginMeta）：package.json.icon = 包内相对路径，SVG/PNG/JPEG/WebP ≤256 KiB
+  const iconRel = typeof pkg.icon === 'string' && pkg.icon.trim() !== '' && !/^([A-Za-z]:[\\/]|[\\/])/.test(pkg.icon) ? pkg.icon : null
+  const iconAbs = iconRel ? join(root, iconRel) : null
+  const iconOk = !!iconAbs && existsSync(iconAbs) && statSync(iconAbs).isFile() && /\.(svg|png|jpe?g|webp)$/i.test(iconRel) && statSync(iconAbs).size <= 256 * 1024
 
   const packChecks = [
     ['发布入口指向已编译 JS（node_modules 内不直接加载 .ts）', pkg.main === 'dist/index.js' && pkg.exports?.['.'] === './dist/index.js'],
@@ -3755,6 +3759,8 @@ console.log('\n--- 依赖面 + 打包完整性（mineflayer 是**依赖**不是"
     //    字符串形式的断言还会假绿）。这里按目录里的每个文件逐一对账。
     ['🔴 exports 逐文件导出 locale/*.json（宿主按 <包名>/locale/en.json 解析；漏一个=静默回退成包名）', localeFiles.length > 0 && localeFiles.every((f) => pkg.exports?.[`./locale/${f}`] === `./locale/${f}`)],
     ['files 覆盖 locale/ 里每个文件（npm 包里要带上本地化文件）', localeFiles.every((f) => covered(`locale/${f}`))],
+    [`插件页图标：package.json.icon（${pkg.icon ?? '缺失'}）是包内相对路径、受支持格式、≤256 KiB`, iconOk],
+    ['files 覆盖 package.json.icon（npm 装好后宿主页才读得到图标）', !!iconRel && covered(iconRel)],
     ['插件页本地化文件齐全：en/zh 的 meta.title + meta.description 都非空', !!locEn?.meta?.title && !!locEn?.meta?.description && !!locZh?.meta?.title && !!locZh?.meta?.description],
     ['插件页显示名：en=Whale Craft / zh=鲸鱼工艺', locEn?.meta?.title === 'Whale Craft' && locZh?.meta?.title === '鲸鱼工艺'],
   ]

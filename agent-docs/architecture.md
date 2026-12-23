@@ -248,7 +248,7 @@ kind 变化先 release 再套新）：
 - 语言 id 内置就是 `zh` / `en`（`resolveText` 按小写键查）⇒ 中文文件必须叫 `zh.json`，`zh-CN.json` 永不命中。
 - 图标 = `package.json.icon`（包内相对路径；SVG/PNG/JPEG/WebP，≤256 KiB，转 data URL）。
 - 🔴 locale 文件必须**逐文件**写进 `exports` 才能被解析到（模式写法 `"./locale/*": "./locale/*.json"` 会把 `en.json` 吞成 `en.json.json`，静默失效——2026-10-02 实测踩过）；漏了 = 静默回退成包名。
-- 本仓库现状：`locale/en.json` + `locale/zh.json`（Whale Craft / 鲸鱼工艺），selfcheck 逐文件对账。
+- 本仓库现状：`locale/en.json` + `locale/zh.json`（Whale Craft / 鲸鱼工艺）+ `package.json.icon` = `resource/icon.png`（与 README 用的 `docs/icon.png` 同一张图；`files` 带上 `resource`）；selfcheck 逐文件对账。
 
 **设置入口契约**（浏览器端 client 插槽；完整契约表内嵌在运行时 `dsh-cordis-client-runner`，可搜索查任意插槽）：
 

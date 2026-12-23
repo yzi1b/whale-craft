@@ -62,5 +62,6 @@ npm run check                 # = typecheck + check-core + selfcheck + build
 | `tools/` | `check-core.mjs`（静态检查）、`dev.mjs`（隔离调试实例） |
 | `extensions/` | 扩展点：丢一个 `.mjs` 进目录即自动加载（契约见 `extensions/README.md`） |
 | `docs/` | README 的图标与版本徽章：`icon.png`、`mc-version.svg`（MC 版本）、`npm-version.svg`（插件版本）——**改版本时同步** |
+| `resource/` | DSH 插件页图标：`package.json.icon` → `resource/icon.png`（与 `docs/icon.png` 同一张图） |
 
 详细代码地图见 `agent-docs/README.md`。
