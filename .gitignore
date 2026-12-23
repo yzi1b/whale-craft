@@ -28,3 +28,7 @@ accounts.json
 Thumbs.db
 .vscode/
 .idea/
+
+# Codex / JetBrains MCP 的本地配置（IDE 自动生成，含本机端口；别提交）
+.codex/
+.codex-attachments/
