@@ -19,7 +19,7 @@
 
 ## 1. 版本纪律（发版前必做）
 
-1. `package.json` 的 `version` 升到目标版本；
+1. `package.json` 的 `version` 升到目标版本，并同步 README 徽章 `docs/npm-version.svg`（消息带 `v` 前缀，如 `v0.2.0-beta.4`）；若本次也升了支持的 MC 最高版本，同步 `docs/mc-version.svg`（取 `supportedRange().latest`）；
 2. `CHANGELOG.md` 加一节 `## [<版本>] - YYYY-MM-DD`（**Release 正文就是它**）。写**面向用户**的版本说明：现象 / 用户能看懂的根因 / 用户影响 / 不兼容变更。
    **技术细节不进 CHANGELOG** —— 代码片段、上游源码的文件:行号、自检断言与计数、内部标识符、CI 明细、给维护者的教训，
    一律写进 [`history.md`](history.md)（事故档案 + 设计决策）；CHANGELOG 是给终端用户读的；

@@ -43,6 +43,7 @@ DSH（DeepSeek Harness）原生插件：把一台无头 Minecraft 机器人（mi
 | `.github/workflows/` | `ci.yml`（Ubuntu / Windows 的 Node 24 检查，通过后打包核对）、`release.yml`（Node 24；tag → Release → npm 先探再发）、`hol-plugin-scanner.yml`（独立安全扫描） |
 | `.dev/` | `dev.mjs` 的隔离 DSH_HOME（gitignored；含 `web-instance.json` pidfile） |
 | `logs/` | 自检日志（`selfcheck.log`）等，gitignored |
+| `docs/` | README 的图标与版本徽章：`icon.png`、`mc-version.svg`（MC 版本）、`npm-version.svg`（插件版本）；**改版本时要同步改这两处 SVG** |
 
 ## 文档地图
 
@@ -70,6 +71,7 @@ DSH（DeepSeek Harness）原生插件：把一台无头 Minecraft 机器人（mi
 7. 仓库统一 **LF 行尾**（`.gitattributes`）——自检里有大量按行匹配的断言，行尾漂移会红。
 8. **结构化事件只进入当前 `GameSessionState.watchdogEngine`**；不得重建会话外事件队列或阻塞等待工具。
 9. 工作流文件（`.github/workflows/*`）的落地有 GitHub **workflow scope** 坑 —— 走 Contents API，别硬推（见 release.md §4）。
+10. **升版本要同步 README 徽章**：插件版本 → `docs/npm-version.svg`（消息带 `v` 前缀，如 `v0.2.0-beta.4`）；支持的 MC 最高版本 → `docs/mc-version.svg`（取 `supportedRange().latest`）。两处都是手写 SVG（尺寸/文字见 release.md §1、dev-workflow.md §6.1）。
 
 ## 快速验证改动
 

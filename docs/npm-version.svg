@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="20" role="img" aria-label="npm: v0.2.0-beta.4">
+  <title>npm: v0.2.0-beta.4</title>
+  <defs>
+    <linearGradient id="workflow-fill" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop stop-color="#444D56" offset="0%"/>
+      <stop stop-color="#24292E" offset="100%"/>
+    </linearGradient>
+    <linearGradient id="state-fill" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop stop-color="#E3B341" offset="0%"/>
+      <stop stop-color="#BB8009" offset="100%"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" font-family="'DejaVu Sans',Verdana,Geneva,sans-serif" font-size="11">
+    <path d="M0,3 C0,1.3431 1.3552,0 3.027,0 L35,0 L35,20 L3.027,20 C1.3552,20 0,18.6569 0,17 Z" fill="url(#workflow-fill)" fill-rule="nonzero"/>
+    <text x="17.5" y="15" text-anchor="middle" textLength="25" fill="#010101" fill-opacity=".3" aria-hidden="true">npm</text>
+    <text x="17.5" y="14" text-anchor="middle" textLength="25" fill="#FFFFFF">npm</text>
+    <g transform="translate(35)">
+      <path d="M0 0h81.939C83.629 0 85 1.343 85 3v14c0 1.657-1.37 3-3.061 3H0V0z" fill="url(#state-fill)" fill-rule="nonzero"/>
+      <text x="42.5" y="15" text-anchor="middle" textLength="75" fill="#010101" fill-opacity=".3" aria-hidden="true">v0.2.0-beta.4</text>
+      <text x="42.5" y="14" text-anchor="middle" textLength="75" fill="#FFFFFF">v0.2.0-beta.4</text>
+    </g>
+  </g>
+</svg>

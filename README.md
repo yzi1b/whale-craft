@@ -1,10 +1,12 @@
-<div align="center">
+<div style="display: flex; flex-direction: column; align-items: center;">
 
 # Whale Craft / 鲸鱼工艺
 
-**[English ↓](#english)** · 中文 · [![CI](https://github.com/yzi1b/whale-craft/actions/workflows/ci.yml/badge.svg)](https://github.com/yzi1b/whale-craft/actions/workflows/ci.yml)
+<img src="docs/icon.png" alt="A very beautiful icon of this project" style="max-height: 96px;">
 
-<img src="docs/icon.png" alt="A very beautiful icon of this project." style="max-height:128px">
+![CI](https://github.com/yzi1b/whale-craft/actions/workflows/ci.yml/badge.svg) ![Minecraft - 26.4.1](docs/mc-version.svg) ![npm - v0.2.0-beta.4](docs/npm-version.svg)
+
+**[English](#english)** | 中文
 
 </div>
 
@@ -58,23 +60,19 @@
 
 ## 安装
 
-> ⚠️ 需要重启
->
-> 无论你从何种方式安装本插件，安装完成后，为保证所有功能正常，务必完全重启DSH实例。
-
-对你的 AI 说：`帮我安装插件 npm:whale_craft@^0.2.0-beta.4`
+本插件包名为 `whale_craft`。
 
 ### DSH 插件管理
 
 在 DSH 主界面找到“插件”，点击打开插件页面，点击“添加插件”按钮，在输入框中输入 `whale_craft@^0.2.0-beta.4`，点击安装。
 
+安装完成后，在插件详情页面中点击开关，将插件启动。
+
 ### 手动安装
 
-本插件的 github 地址为 https://github.com/yzi1b/whale-craft ，npm 包名为 `whale_craft`。
-
-历史遗留原因，npm包名使用下划线，应当注意到仓库名和包名的不同，以免安装错误。
-
 > 此处 profile 以 web 为例。DSH Desktop 的 profile 为 desktop，如果你使用了自己定义的 profile，情况有所不同。
+
+在手动安装前，建议关闭 DSH。DSH Desktop 需要完全退出。
 
 从 github 仓库安装：
 
@@ -88,7 +86,7 @@ dsh plugin --profile web add github:yzi1b/whale-craft
 dsh plugin --profile web add whale_craft@^0.2.0-beta.4
 ```
 
-别忘了重启DSH。
+安装完成后再启动 DSH。
 
 ---
 
@@ -178,12 +176,36 @@ GitHub 发布使用普通 Release 并设为 Latest，以显示在仓库首页；
 - 用户文档与工具描述以中文为主；内置提示词片段使用英文。
 - 游戏协议栈随插件安装。[mineflayer-beyond](https://github.com/whale-craft-dev/mineflayer-beyond) 在 Mineflayer 4.39.1 基础上增加 Minecraft Java 26.2、26.3、26.4 和 26.4.1 支持。用 `mc_capabilities` 查看当前安装支持的版本。
 
-## AI 使用
+## AI 使用声明
 
-本项目代码由 AI 生成，可能存在未知风险，请谨慎使用。
+本项目大量代码由 AI 生成。作者不保证代码的安全性与可靠性，也不对人工审查作出任何承诺。使用或衍生开发即表示你已知情并自行承担相关风险，同时遵守项目许可证与贡献指南。
 
-- 工具：DeepSeek Harness
-- 模型：DeepSeek V4.1 Flash
+项目作者不对使用本项目代码产生的安全问题或其他问题负责，只是接受相关反馈，并在能力范围内优化和修复，不承诺响应时间或修复结果。但是，有意制造漏洞、注入后门甚至实施攻击的情况，不适用此条免责。
+
+项目积极接受人工编写和 AI 生成等各种形式的贡献，同时保留视具体情况接受或拒绝贡献的权利。我们坚决反对人身攻击、歧视、骚扰，以及因开发方式不同而进行的极端批判。是否使用 AI，不应成为攻击他人的理由。
+
+在适用法律允许的范围内，项目按具体开源许可证发布。贡献者提交内容即确认其有权按该项目许可证发布相关内容。AI 生成内容的可版权性因法域而异，本项目不对其版权归属作额外保证。特殊情况另行说明。
+
+### AI 模型与工具
+
+我们在此统一公示开发过程中使用的 AI 模型与相关工具。我们没有在代码注释、提交信息中，或按贡献者、子模块逐一标注相关信息的承诺和要求。
+
+由于模型具体版本可能未知、开发工具版本不固定，也可能频繁更换或短期使用某些模型和工具，公示信息不能保证完全准确、毫无遗漏，恕不另行声明。
+
+贡献者提交的更改达到一定规模时，需要更新此处信息，声明自己新使用的模型和工具。较小更改无需专门声明，以保证信息的纯净性和精简性。
+
+**模型：**
+
+- DeepSeek V4.1 Flash
+- GPT-5.1/6.1/6.2 Sol
+
+**工具：**
+
+- DeepSeek Harness
+- Claude Code
+- Codex
+
+（最后更新：2026.12.23）
 
 ## 许可
 
@@ -191,9 +213,17 @@ MIT（见 `LICENSE`）。第三方组件与许可见 `THIRD_PARTY_NOTICES.md`。
 
 ---
 
+<div style="visibility: hidden; height: 0;">
+
 ## English
 
-**[↑ 中文版](#whale-craft--鲸鱼工艺)**
+</div>
+
+<div style="display: flex; flex-direction: column; align-items: center;">
+
+English | **[中文](#whale-craft--鲸鱼工艺)**
+
+</div>
 
 **Let DSH play MC** — a native DSH (DeepSeek Harness) plugin that runs a headless Minecraft bot
 (mineflayer) inside the DSH process, joins a Minecraft server, and interacts with the world and
@@ -248,24 +278,19 @@ players through tool calls to build, survive and finish tasks.
 
 ## Install
 
-> ⚠️ **A restart is required**
->
-> However you install the plugin, fully restart the DSH instance afterwards so every feature works.
-
-Tell your agent: *"install the plugin `npm:whale_craft@^0.2.0-beta.4`"*
+The plugin's package name is `whale_craft`.
 
 ### DSH plugin manager
 
-Open **Plugins** from the DSH main UI, click **Add plugin**, enter `whale_craft@^0.2.0-beta.4`, and
-install.
+From the DSH main UI, open **Plugins**, click **Add plugin**, enter `whale_craft@^0.2.0-beta.4`, and install.
+
+After installation, turn the plugin on with the switch on its plugin detail page.
 
 ### Manual install
 
-The GitHub repo is https://github.com/yzi1b/whale-craft ; the npm package name is `whale_craft`.
-For historical reasons the npm name uses an underscore — note that the repo name and the package name
-differ, so you do not install the wrong thing.
-
 > The profile below is `web`. DSH Desktop's profile is `desktop`; a custom profile is different.
+
+We recommend closing DSH before installing manually. DSH Desktop must be fully exited.
 
 Install from the GitHub repo:
 
@@ -279,7 +304,7 @@ Install from npm:
 dsh plugin --profile web add whale_craft@^0.2.0-beta.4
 ```
 
-Don't forget to restart DSH.
+Start DSH again after installation.
 
 ---
 
@@ -378,12 +403,36 @@ The release workflow and local publishing script check first, then use `npm publ
 - User documentation and tool descriptions are mainly in Chinese; built-in prompt segments use English.
 - The plugin installs its Minecraft protocol stack. [mineflayer-beyond](https://github.com/whale-craft-dev/mineflayer-beyond) adds support for Minecraft Java 26.2, 26.3, 26.4 and 26.4.1 to Mineflayer 4.39.1. Use `mc_capabilities` to check the installed version range.
 
-## AI usage
+## AI Usage Statement
 
-This project's code is generated by AI and may carry unknown risks — use with care.
+A significant portion of the code in this project is generated by AI. The author does not guarantee the security or reliability of the code and makes no commitment to human review. By using or developing derivative works, you acknowledge this and assume all related risks, and you agree to comply with the project license and contribution guidelines.
 
-- Tool: DeepSeek Harness
-- Model: DeepSeek V4.1 Flash
+The project author is not responsible for security issues or other problems arising from the use of this project's code. The author will only accept relevant feedback and optimize and fix issues within their capabilities, without committing to response times or fixes. However, this disclaimer does not apply to intentional creation of vulnerabilities, injection of backdoors, or attacks.
+
+The project actively accepts contributions in various forms, including human-written and AI-generated contributions, and reserves the right to accept or reject contributions on a case-by-case basis. We firmly oppose personal attacks, discrimination, harassment, and extreme criticism arising from differences in development methods. Whether or not to use AI should not be a reason to attack others.
+
+To the extent permitted by applicable law, the project is released under its specific open-source license. By submitting content, contributors confirm that they have the right to release the relevant content under the project's license. The copyrightability of AI-generated content varies by jurisdiction, and this project makes no additional guarantee as to its copyright ownership. Special cases will be addressed separately.
+
+### AI Models and Tools
+
+We publicly disclose the AI models and related tools used during development here. We make no commitment or requirement to annotate such information in code comments, commit messages, or on a per-contributor or per-submodule basis.
+
+Because specific model versions may be unknown, development tool versions are not fixed, and some models and tools may be changed frequently or used only briefly, the disclosed information cannot be guaranteed to be completely accurate or exhaustive, and no separate notice will be provided.
+
+When a contributor's changes reach a certain scale, they are required to update this information and state any new models and tools they have used. Smaller changes do not require separate disclosure, so as to keep the information clean and concise.
+
+**Models:**
+
+- DeepSeek V4.1 Flash
+- GPT-5.6/6.1/6.2 Sol
+
+**Tools:**
+
+- DeepSeek Harness
+- Claude Code
+- Codex
+
+(Last updated: 2026.12.23)
 
 ## License
 

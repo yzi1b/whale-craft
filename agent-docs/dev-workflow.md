@@ -101,6 +101,7 @@ npm run dev:stop              # 按 pidfile 停实例
 
 - 更新 `@whale-craft/mineflayer-beyond` 时，同步锁定 `package.json` 里它要求的 peer 版本。`@whale-craft/mc-data-beyond` 由该包按精确版本引入。跑 `npm run check` 和 `node tools/check-standalone-import.mjs` 验证开发树及干净安装。
 - DSH 0.2.2-rc.1 在启动时直接读取依赖的 `package.json`（严格 JSON 解析，不容忍 UTF-8 BOM）。两个 Beyond 包的 `0.1.0` 清单曾带 BOM——npm/pnpm 能装，DSH 会在插件执行前拒绝加载；`0.1.1` 已修复，依赖须保持 ≥ `0.1.1`，别降回 `0.1.0`。`node tools/check-standalone-import.mjs` 会在干净安装后校验依赖清单无 BOM，发版前必跑。
+- 升级支持的 MC 最高版本后，同步 README 的 MC 版本徽章 `docs/mc-version.svg`（数字取 `supportedRange().latest`）。
 - Mineflayer 4.39.1 按协议发送 `tick_end`，旧补发层的记录见[移动包 tick_end 备忘](memos/movement-tick-end.md)。
 - **新增版本数据要"先查后发"**：确认 `mcData(协议号)` 非 null、且当前 `play/toServer` 映射里确实有目标包名，才谈"支持某新版本"；否则宁可不发（protodef 对未知包名会静默编码成 id=0，曾把 `player_input` 写成 `accept_teleportation` → 秒踢，见 D1）。
 - **`presets/*.patch.yml` 的 `name:` 能否解析**：宿主升级会删/改工具子路径（F24 的事故）。改完 preset 或升级 DSH 后，把里面所有 `name:` 逐个 `require.resolve` 一遍。

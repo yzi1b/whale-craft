@@ -35,6 +35,7 @@ whale_craft 是 DSH（DeepSeek Harness）原生插件：把无头 Minecraft 机�
 6. **新模块一律使用 TypeScript**，并只用 Node 可原生擦除的类型语法；改 `src/minecraft/core.mjs` / `src/config/config.mjs` 等旧大文件后仍必跑 `node tools/check-core.mjs`。
 7. 仓库统一 **LF 行尾**（`.gitattributes`）—— 自检里有大量按行匹配的断言，行尾漂移会红。
 8. **改工具时同步翻译**。新增、修改或删除工具描述、参数说明及用法时，在同一改动中更新中文工具参考、英文译稿和实际注册时使用的英文文案。明确免译的工具按[翻译原则](agent-docs/prompt-translation.md)处理。
+9. **升版本要同步 README 徽章**（两处手写 SVG）：更新**插件版本**改 `docs/npm-version.svg`（消息带 `v` 前缀）；更新**支持的 MC 最高版本**改 `docs/mc-version.svg`。
 
 > 完整铁律（含事件队列唯一写入方、workflow scope 坑等）见 `agent-docs/README.md`。
 
@@ -60,5 +61,6 @@ npm run check                 # = typecheck + check-core + selfcheck + build
 | `selfcheck.mjs` | 600+ 条离线断言：假 ctx 加载**真** `apply()`，不连 MC |
 | `tools/` | `check-core.mjs`（静态检查）、`dev.mjs`（隔离调试实例） |
 | `extensions/` | 扩展点：丢一个 `.mjs` 进目录即自动加载（契约见 `extensions/README.md`） |
+| `docs/` | README 的图标与版本徽章：`icon.png`、`mc-version.svg`（MC 版本）、`npm-version.svg`（插件版本）——**改版本时同步** |
 
 详细代码地图见 `agent-docs/README.md`。
