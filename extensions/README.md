@@ -10,9 +10,9 @@
 export const name = 'my-extension'
 
 export async function apply(api) {
-  const { ctx, asTool, getSession } = api
+  const { registerTool, getSession } = api
   // 注册你的工具
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_my_tool',
     description: '……',
     parameters: { foo: { type: 'string' } },
@@ -22,7 +22,7 @@ export async function apply(api) {
       const sess = getSession(exec)      // 当前会话的 McSession（拿 bot）
       return { echo: args.foo, online: sess.bot.online }
     },
-  }))
+  })
 }
 ```
 
@@ -32,7 +32,8 @@ export async function apply(api) {
 | --- | --- |
 | `ctx` | 宿主 Cordis 上下文（`ctx.get('jobs')` / `sessionController` / `logger` …） |
 | `config` | 插件的 Config（行为配置；连接参数不在这里） |
-| `asTool(spec)` | **必须用它注册**——它负责返回值无损化和注入 `exec.signal` |
+| `registerTool(spec)` | 注册工具并按每一步的会话模式限制 `mc_*` 工具可见性（`mc_admin_*` 除外）。内部调用 `asTool` |
+| `asTool(spec)` | 兼容 `ctx.tools.register(asTool(spec))` 的旧扩展。负责返回值无损化和注入 `exec.signal` |
 | `getSession(exec)` | 按 `exec.agent.id` 路由到当前会话的 `McSession`（含 `bot` / `events` / `watchdog`） |
 | `registry` | `McRegistry`：`peek(id)` / `listSessions()` / `destroy(id)` |
 | `workspaceOf(agent)` | 取得 agent 的工作区路径。扩展可用它定位工作区下的 `.whale-craft/`。 |
@@ -40,8 +41,7 @@ export async function apply(api) {
 
 ## 规矩
 
-1. **必须用 `asTool` 注册**，否则返回值里的 mineflayer `Vec3` 类实例会让宿主报
-   `value is not lossless JSON`，整条工具直接失败。
+1. 用 `registerTool` 注册。它会把返回值里的 mineflayer `Vec3` 等实例转换成宿主接受的 JSON。
 2. **任何可能永不 settle 的 await 都要套超时**。宿主没有硬中断能力
    （`tools/index.ts:219` 原话 "cannot hard-kill same-process code"），
    一个卡住的工具会让整轮 turn / 停止按钮 / 插话全部失效。用 `src/minecraft/core.mjs` 导出的

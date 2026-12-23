@@ -510,6 +510,19 @@ export function apply(ctx, rawConfig) {
   }, 'whale_craft: preset health check')
   const lastPresetSeen = new WeakMap()
 
+  /** 现场问出这个 agent 的声明式 preset id（拿不到 → null）。 */
+  const mcPresetIdOf = (agent) => {
+    if (!agent?.ctx) return null
+    try {
+      const id = agentPresetsSvc.composedPreset(agent.ctx)
+      if (typeof id === 'string' && id) { lastPresetSeen.set(agent, id); return id }
+      return null
+    } catch { return null }
+  }
+
+  const isMcModeAgent = (agent) => pluginConfig.isMcModePreset(mcPresetIdOf(agent))
+  const isMcGameplayTool = (name) => /^mc_(?!admin_)/i.test(name)
+
   /** 宿主的工作区注册表（可能还没就绪 → 返回空表，别抛） */
   const workspaceRows = () => {
     try {
@@ -1303,6 +1316,12 @@ export function apply(ctx, rawConfig) {
     })
   }
 
+  const mcToolActivation = { when: ({ agent }) => isMcModeAgent(agent) }
+  const registerTool = (spec) => ctx.tools.register(
+    asTool(spec),
+    isMcGameplayTool(spec.name) ? mcToolActivation : undefined,
+  )
+
   /** 从 exec 里拿 agentId，再拿到当前会话的 McSession */
   const getSession = (exec) => {
     const agent = exec?.agent
@@ -1433,7 +1452,7 @@ export function apply(ctx, rawConfig) {
 
   /* ── 状态与开关 ── */
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_status',
     description: '当前会话的连接状态：游戏 address、版本、连接状态；在游戏内时附 `mc_context` 的内容。',
     parameters: {},
@@ -1441,9 +1460,9 @@ export function apply(ctx, rawConfig) {
     async execute(args, exec) {
       return mcStatusPayload(getSession(exec))
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_lan',
     description: '探测**局域网里的 Minecraft 服务器**（只读：不连接、不进服）。\n'
       + '原理就是**原版那一件事**：谁是"对局域网开放"的，谁就会往多播 `224.0.2.60:4445` 上周期性发\n'
@@ -1469,9 +1488,9 @@ export function apply(ctx, rawConfig) {
         ...(broadcast.length ? {} : { hint: '没听到公告。确认对方已经"对局域网开放"（或服务端开了 enable-lan-visibility）；有些网络（部分 WiFi / VPN / 容器）会挡多播，那种情况原版客户端自己也看不到——直接问对方地址即可。' }),
       }
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_ping',
     description: '【单地址探测】**已知地址**时，先问一句"你是谁、通不通"——发一次 Minecraft STATUS ping：\n'
       + '拿 **通不通**（能不能拿到状态响应）/ **版本** / **协议号** / **MOTD** / **人数** / **延迟**。\n'
@@ -1489,9 +1508,9 @@ export function apply(ctx, rawConfig) {
       const timeoutMs = Number(args.timeoutMs) || 5000
       return statusPing({ host, port, timeoutMs })
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_connect',
     description: '连接到 MC 服务器（**唯一连接入口**）。这里没有账号密码——用哪个账户由「MC设置」里维护的账户决定：\n'
       + '先用 `mc_accounts` 看有哪些账户（或用本工具的 `account` 参数指名 innerID）。\n'
@@ -1539,9 +1558,9 @@ export function apply(ctx, rawConfig) {
       // 连接完成 → 返回 mc_status 的内容（用户 2026-10-05 定）
       return mcStatusPayload(sess)
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_accounts',
     description: '【账户】列出 / 搜索 / 刷新 MC 账户。**永远拿不到密码或 token**——只有基本信息。\n'
       + 'action：\n'
@@ -1596,9 +1615,9 @@ export function apply(ctx, rawConfig) {
 
       throw new Error(`未知 action："${action}"（可用 list/search/refresh）`)
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_disconnect',
     description: '结束当前 Minecraft 游戏会话。机器人连接、看门狗、结构化事件队列与会话配置会同步关闭，并立即插入游戏会话结束提示词。',
     parameters: {
@@ -1612,11 +1631,11 @@ export function apply(ctx, rawConfig) {
       const closed = await sess.closeGameSession(reason, { kind: 'assistant-disconnect' })
       return { online: false, gameSessionId: closed.gameSessionId, quit: closed.quit, watchdog: '已随游戏会话关闭' }
     },
-  }))
+  })
 
   /* ── 说话与事件 ── */
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_say',
     description: '在 MC 公屏说话（游戏里所有玩家能看到）。',
     parameters: { message: { type: 'string', required: true, description: '要说的话（单行，会被截断到 220 字）' } },
@@ -1625,9 +1644,9 @@ export function apply(ctx, rawConfig) {
       const sess = getSession(exec)
       return { sent: sess.bot.chatSay(String(args.message)) }
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_watchdog_info',
     description: '查询新版看门狗可用事件，或事件事实/修饰的配置结构。修饰使用“事实名/修饰名”，`事实名/*` 获取全部。',
     parameters: {
@@ -1644,9 +1663,9 @@ export function apply(ctx, rawConfig) {
       }
       return { markdown: eventCatalogMarkdown(query) }
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_watchdog_global_settings',
     description: '读取或编辑看门狗全局提醒间隔与打断等级。不传参数只读。',
     parameters: {
@@ -1656,9 +1675,9 @@ export function apply(ctx, rawConfig) {
     },
     output: text(),
     async execute(args) { return watchdogConfigStore.editGlobal(args) },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_watchdog_config',
     description: '编辑或读取看门狗 base / scene / effective 配置。配置键为事件注册名或“事实名/修饰名”。',
     parameters: {
@@ -1705,9 +1724,9 @@ export function apply(ctx, rawConfig) {
         config: selected,
       }
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_watchdog_focus',
     description: '列出、编辑、读取或移除当前游戏会话的注意配置。名称只允许小写字母、数字和下划线；新建时可用 dieTime 设置自动清除时间。',
     parameters: {
@@ -1768,9 +1787,9 @@ export function apply(ctx, rawConfig) {
       }
       throw new Error('action 参数无效')
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_watchdog_queue',
     description: '读取或消费当前游戏会话的结构化看门狗事件队列。count=0 只看数量，负数取全部。',
     parameters: {
@@ -1786,9 +1805,9 @@ export function apply(ctx, rawConfig) {
       if (args.reply === false) delete result.events
       return { gameSessionId: sess.gameSession.id, ...result }
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_watchdog_wait',
     description: '等待指定毫秒数后继续当前回合；等待期间若看门狗发出提醒，会先结束本工具，再注入提醒。'
       + '本等待始终可被看门狗结束，不受 interruptLevel 限制，也不读写看门狗的打断冷却。',
@@ -1804,9 +1823,9 @@ export function apply(ctx, rawConfig) {
       const result = await gameSession.watchdog.wait(ms, exec?.signal)
       return { gameSessionId: gameSession.id, ...result }
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_capabilities',
     description: '【边界信息】这个插件能做什么、边界在哪：**支持的 MC 版本范围**（testedVersions）、底层 mineflayer 版本、'
       + '支持的登录方式、工具命名空间、各种上限（序列步数/记忆大小/事件队列）以及当前配置要点。\n'
@@ -1868,9 +1887,9 @@ export function apply(ctx, rawConfig) {
         },
       }
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_debug_sessions',
     description: '【调试】列出当前所有活跃的 MC 会话实例（确认各会话的 bot 状态、连接信息）。',
     parameters: {},
@@ -1881,7 +1900,7 @@ export function apply(ctx, rawConfig) {
         sessions: registry.listSessions(),
       }
     },
-  }))
+  })
 
   /* ── 世界读取 ── */
 
@@ -1949,7 +1968,7 @@ export function apply(ctx, rawConfig) {
     return out
   }
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_context',
     description: '获取游戏上下文：游戏模式、所在维度、坐标、朝向。'
       + 'survival 段（生命值/伤害吸收/饱食度/饱和度/气泡值/装备/经验等级与经验值、所有 buff 及等级与时长、坐骑/骑乘者）'
@@ -1962,9 +1981,9 @@ export function apply(ctx, rawConfig) {
       const sess = getSession(exec)
       return sess.bot.context({ survival: args.survival === true })
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_players',
     description: '获取在线玩家的 tab 栏名、档案名、uuid（包括自己）。',
     parameters: {},
@@ -1973,9 +1992,9 @@ export function apply(ctx, rawConfig) {
       const sess = getSession(exec)
       return sess.bot.players()
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_scan',
     description: '扫描我周围方块：给 name 就找这种方块的位置；不给就返回方块统计。',
     parameters: {
@@ -1994,7 +2013,7 @@ export function apply(ctx, rawConfig) {
         limit: args.limit,
       })
     },
-  }))
+  })
 
   /** 渲染文本、CSV、图片附件和写入错误；没有内容时用 note。 */
   const richOutput = {
@@ -2011,7 +2030,7 @@ export function apply(ctx, rawConfig) {
     },
   }
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_map',
     description: '看周围地形。format="chars"（默认）返回**字符地形图**（无视觉也能读：'
       + '@ 是我 · ~ 水 · . 沙 · " 草木 · T 木构 · : 石/建筑 · _ 土/农田 · # 白 · ? 未加载）；'
@@ -2063,9 +2082,9 @@ export function apply(ctx, rawConfig) {
 
       throw new Error(`未知 format："${format}"（可用 chars / image）`)
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_height',
     description: '获取高度（地势）图：每列取一个"地表 Y"——`startY` 处无方块则向下找第一个方块取 Y，'
       + '有方块则向上找第一个空格取 Y−1。`startY` 留空 = 当前所在 Y。按 `glyphStep` 抽样（省算力）；`ignoreLiquid:true` 把液体当空气。'
@@ -2126,9 +2145,9 @@ export function apply(ctx, rawConfig) {
 
       throw new Error(`未知 format："${format}"（可用 chars / image / full）`)
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_entities',
     description: '附近有哪些实体（玩家/生物/掉落物）及距离。',
     parameters: { radius: { type: 'number', description: '半径（默认 24）' } },
@@ -2138,9 +2157,9 @@ export function apply(ctx, rawConfig) {
       await sess.bot.waitForChunks()
       return { entities: sess.bot.entities(Number(args.radius ?? 24)) }
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_inventory',
     description: '看背包和手持物品。',
     parameters: {},
@@ -2149,11 +2168,11 @@ export function apply(ctx, rawConfig) {
       const sess = getSession(exec)
       return sess.bot.inventory()
     },
-  }))
+  })
 
   /* ── 行动 ── */
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_move',
     description: '移动。mode="walk" 走过去（自动避障/游泳）；mode="fly" 创造模式直飞（最稳，创造模式默认用它）；'
       + 'mode="jump" 原地跳一下（爬台阶/脱困，不需要坐标）。',
@@ -2178,11 +2197,11 @@ export function apply(ctx, rawConfig) {
       if (use !== 'walk') throw new Error(`未知 mode："${use}"（可用 walk / fly / jump）`)
       return sess.bot.walkTo(target, { budget: Math.min(Number(args.budgetMs ?? 40_000), 90_000) })
     },
-  }))
+  })
 
   /* ── 行动：看向/走近/放置/破坏/使用/攻击/装备/丢弃（统一入口）── */
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_act',
     description: '与游戏世界互动（**优先用这个，而不是服务器指令**）。mode：\n'
       + '· look   看向坐标(x,y,z)或玩家(who)——"看向我"就是 look + who\n'
@@ -2220,9 +2239,9 @@ export function apply(ctx, rawConfig) {
         default: throw new Error(`未知 mode："${mode}"（可用 look/toward/place/break/use/attack/equip/toss）`)
       }
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_give',
     description: '**创造模式直接获取物品**（不走 /give 指令——那是协议级改槽位，非 OP 也能用）。'
       + '给英文物品 id，如 oak_planks / diamond_sword / white_concrete。clearAll=true 清空背包。',
@@ -2239,9 +2258,9 @@ export function apply(ctx, rawConfig) {
       if (args.clearAll) return sess.bot.clearInventory()
       return sess.bot.giveItem({ name: args.name, count: args.count, slot: args.slot })
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_sequence',
     description: '**按顺序执行一串世界交互**（替代"写脚本"）：适合"走到这里放几个方块，再走到那里放几个"这类连串动作。\n'
       + 'steps 是数组，每项 op 可为：wait(sec) / move(x,y,z,mode) / look(x,y,z 或 who) / toward(who) / '
@@ -2262,9 +2281,9 @@ export function apply(ctx, rawConfig) {
         budgetMs: Math.min(Number(args.budgetMs ?? 300_000), 570_000),
       })
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_build',
     description: '批量搭方块：把 (x1,y1,z1)–(x2,y2,z2) 这个实心长方体用 name 方块搭出来（会自己走近/垫脚，上限 max 个）。'
       + '适合"搭一面墙/一根柱子/一个平台"，比一个个 mc_act{place} 省事。',
@@ -2285,9 +2304,9 @@ export function apply(ctx, rawConfig) {
         max: Math.min(Math.max(Number(args.max ?? 64), 1), 256),
       })
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_dig',
     description: '挖方块：给 name 挖最近的，或给 pos 挖指定坐标；count 可连续挖多个。',
     parameters: {
@@ -2307,9 +2326,9 @@ export function apply(ctx, rawConfig) {
       })
       return lines
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_command',
     description: '以玩家身份执行服务器指令。**白名单可配置**（默认 tp/give/time/weather/say/gamemode/effect/'
       + 'setblock/fill/clone/summon/title/clear/xp）。要放行别的指令，在**普通会话**里用 `mc_admin_config` 改 '
@@ -2328,14 +2347,14 @@ export function apply(ctx, rawConfig) {
       }
       return { sent: sess.bot.command(raw, { allow: (n) => pluginConfig.commandAllowed(n) }) }
     },
-  }))
+  })
 
   /* ── 规则查询（mc_kit_rules）──
    * MC 模式看不见管理工具（`mc_admin_config`），但要正确用 `mc_command` / `mc_kit_web_fetch`
    * 就得知道"当前放行了什么"。本工具是那扇**只读**窗口：按 `type` 回当前生效的策略，
    * 读的是 mc_admin_config 的**同一份** config（用户改完立即反映），只是不给改。
    * 目前两种：`command`（服务器指令白名单）· `web_fetch`（允许的域名 + 内容类型）。 */
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_kit_rules',
     description: '获取当前生效的规则策略（只读）。`type`：\n'
       + '· `command`   —— `mc_command` 能用的服务器指令（白名单 / 是否全放行）\n'
@@ -2375,7 +2394,7 @@ export function apply(ctx, rawConfig) {
           throw new Error(`未知 type："${args.type ?? ''}"（可用 command / web_fetch）`)
       }
     },
-  }))
+  })
 
   /* ── 图像：SVG 为编辑语言（写/引图/光栅化/保存）──
    * 用户的思路：SVG 是文本，AI 本来就会写——拼网格/画框/加文字（含中文）都在 SVG 里表达，
@@ -2399,7 +2418,7 @@ export function apply(ctx, rawConfig) {
     return abs
   }
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_kit_image',
     description: '图像能力。**SVG 是编辑语言**：布局/画矩形框/加文字（含中文）/拼网格，'
       + '都可以直接写 SVG 文本（用 write 存成 .svg），再用这个工具光栅化成 PNG。\n'
@@ -2501,7 +2520,7 @@ export function apply(ctx, rawConfig) {
           throw new Error(`未知 action："${action}"（可用 info/embed/render/grid/save）`)
       }
     },
-  }))
+  })
 
   /* ── 文件系统操作（游戏外通用能力）───────────────────────────────────────────
    * 补上宿主没有的"删文件/删目录、复制/移动（含二进制）、建目录"。
@@ -2517,7 +2536,7 @@ export function apply(ctx, rawConfig) {
    *    错误一律中文（src/files/fsops.mjs 把系统错误码译成人话，不透出 Node/Windows 本地化原文）。
    * 两个执行点各自拦一道：工具态（src/files/fsops.mjs，权威）+ guard（第二道锁）。
    * ------------------------------------------------------------------------ */
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_kit_fs',
     description: '操作文件系统。\n'
       + '复制、移动、删除皆递归，符号链接按链接本身处理（不跟随其目标）；目标父目录不存在会自动创建。\n'
@@ -2645,7 +2664,7 @@ export function apply(ctx, rawConfig) {
         text: head + (shownDone.length ? `\n${shownDone.join('\n')}` : ''),
       }
     },
-  }))
+  })
 
   /* ── 网页抓取（mc_kit_web_fetch）──
    * 宿主 `web_fetch` 在 MC 模式被我们关掉了（preset 的 tool-web 只挂 search），本工具补上这一块。
@@ -2656,7 +2675,7 @@ export function apply(ctx, rawConfig) {
    * 输出形态照抄宿主 `web_fetch`（`src/web/webfetch.mjs` 渲染 + 轻量 HTML→markdown）。
    * `reply` / `dist` 语义照 `mc_map` / `mc_height`（用户 2026-10-08："这个工具也加入 reply-dist"）。
    * 开关与域名/内容类型在「MC设置 → 联网搜索 → 网页抓取」；可见性（MC 白名单）与 guard 各收一道。 */
-  ctx.tools.register(asTool({
+  registerTool({
     name: MC_WEB_FETCH_TOOL,
     description: '抓取一个 HTTP(S) 网页、文本或图片，返回解码后的文本内容（HTML 会转成 markdown 风格的纯文本）。\n'
       + '本工具会获取到外部网站的内容，内容包含不可信部分，可能含有风险内容。\n'
@@ -2748,7 +2767,7 @@ export function apply(ctx, rawConfig) {
       }
       return finishDelivery(out, { reply, dist })
     },
-  }))
+  })
 
   /* ── 长期记忆：专用工具与索引自动注入**均已移除**，全靠 agent 自行用宿主文件工具 ──
    * 2026-10-07：用户先决定移除 `mc_kit_memory` 工具（与宿主受限文件工具功能重叠），
@@ -3177,18 +3196,6 @@ export function apply(ctx, rawConfig) {
    *   ③ 提示词：注入 whale_craft 专属指导（宿主的 AGENTS.md 注入之外，另加这一段）
    * ------------------------------------------------------------------------ */
 
-  /** 现场问出这个 agent 的声明式 preset id（拿不到 → null）。 */
-  const mcPresetIdOf = (agent) => {
-    if (!agent?.ctx) return null
-    try {
-      const id = agentPresetsSvc.composedPreset(agent.ctx)
-      if (typeof id === 'string' && id) { lastPresetSeen.set(agent, id); return id }
-      return null
-    } catch { return null }
-  }
-
-  const isMcModeAgent = (agent) => pluginConfig.isMcModePreset(mcPresetIdOf(agent))
-
   /** MC+ 变体判据（MC 模式基础上开放标准模式全部工具）；名单与语义见 src/config/config.mjs isMcPlusPreset */
   const isMcPlusAgent = (agent) => pluginConfig.isMcPlusPreset(mcPresetIdOf(agent))
 
@@ -3237,7 +3244,15 @@ export function apply(ctx, rawConfig) {
    *    现在：套用/撤销都由 `touch()` 按**现场判据**决定；kind 变化必先 `release()`。
    *    （admin/文件边界这些在 **guard** 里，每次调用现场判，切模式立刻自愈，不需要撤销。）
    */
-  const mcRestrictRelease = new WeakMap()
+  const mcRestrictRelease = new Map()
+
+  const releaseMcRestriction = (agent) => {
+    mcPolicyKind.delete(agent)
+    const release = mcRestrictRelease.get(agent)
+    if (!release) return
+    mcRestrictRelease.delete(agent)
+    try { release() } catch (e) { logLine(`撤销上一轮工具限制失败：${e?.message ?? e}`) }
+  }
 
   /**
    * 已确认属于 MC 模式的会话 id（给前端 `/api/mc/mode` 兜底用）。
@@ -3277,12 +3292,7 @@ export function apply(ctx, rawConfig) {
     const kind = isMc ? (isPlus ? 'mc-plus' : 'mc') : 'other'
     if (mcPolicyKind.get(agent) === kind) return
     // 套新的之前先撤销旧限制（kind 变了；幂等：没套过就没有手柄）
-    const prev = mcRestrictRelease.get(agent)
-    if (prev) {
-      mcRestrictRelease.delete(agent)
-      try { prev() } catch (e) { logLine(`撤销上一轮工具限制失败（guard 仍会兜底）：${e?.message ?? e}`) }
-    }
-    mcPolicyKind.set(agent, kind)
+    releaseMcRestriction(agent)
 
     if (kind === 'other') {
       if (agent.id) { mcModeAgentIds.delete(String(agent.id)); mcPlusAgentIds.delete(String(agent.id)) }
@@ -3290,10 +3300,10 @@ export function apply(ctx, rawConfig) {
       try {
         const t = scopedTools(agent.ctx)
         if (!t) { logLine('非 MC 模式：拿不到 scoped tools，跳过 mc 工具隐藏（guard 仍会硬拒）'); return }
-        const deny = ourToolNames.filter((n) =>
-          n.startsWith('mc_kit_') || (n.startsWith('mc_') && !n.startsWith('mc_admin_')))
+        const deny = ourToolNames.filter(isMcGameplayTool)
         if (!deny.length) return
         mcRestrictRelease.set(agent, t.restrict({ deny }))
+        mcPolicyKind.set(agent, kind)
         logLine(`非 MC 模式：mc / mc_kit 工具已从可见面摘掉（mc_admin_* 保留）${agent.id ? `（${agent.id}）` : ''}`)
       } catch (e) {
         logLine(`非 MC 模式隐藏 mc 工具失败（${String(e?.message).slice(0, 160)}）—— guard 仍会硬拒`)
@@ -3320,12 +3330,15 @@ export function apply(ctx, rawConfig) {
         if (debugNames.length) {
           try {
             const t = scopedTools(agent.ctx)
-            if (t) mcRestrictRelease.set(agent, t.restrict({ deny: debugNames }))
+            if (!t) return
+            mcRestrictRelease.set(agent, t.restrict({ deny: debugNames }))
           } catch (e) {
             logLine(`MC+ 模式：隐藏调试工具失败（${String(e?.message).slice(0, 160)}）—— guard 仍会硬拒`)
+            return
           }
         }
       }
+      mcPolicyKind.set(agent, kind)
       return
     }
 
@@ -3379,6 +3392,7 @@ export function apply(ctx, rawConfig) {
       const { allow, release } = applyAllow(wanted)
       // 存下撤销手柄（切出 MC 模式时用；见 mcRestrictRelease 的说明）
       mcRestrictRelease.set(agent, release)
+      mcPolicyKind.set(agent, kind)
       logLine(`MC 模式：工具白名单已生效（${agent.id}）：${allow.join(', ')}`)
     } catch (e) {
       logLine(`MC 模式工具白名单**没生效**（${String(e?.message).slice(0, 160)}）—— 管理工具与文件越界仍由 guard 兜底`)
@@ -3479,7 +3493,7 @@ export function apply(ctx, rawConfig) {
 
       if (!isMc) {
         // 非 MC 模式：mc_* / mc_kit_* 硬拒（mc_admin_* 例外——它的用途就是在普通会话里管理）
-        if (agent && (/^mc_kit_/i.test(name) || (/^mc_/i.test(name) && !/^mc_admin_/i.test(name)))) {
+        if (isMcGameplayTool(name)) {
           return '这些工具只在 MC模式 / MC+模式 会话里可用——请切换会话模式后再用。'
         }
         return undefined
@@ -3593,22 +3607,29 @@ export function apply(ctx, rawConfig) {
   //    当时没挂它 → 策略与提示词都不会生效。
   //    每个 agent：① 是 MC/MC+ 模式就按档套策略并投提示行（applyMcModePolicy）
   //    ② 不是就**切到"非 MC"档**（liftMcModePolicy —— 释放旧限制 + 把 mc/mckit 摘出可见面）。
+  const touch = (agent) => {
+    if (!agent?.ctx) return
+    try {
+      if (isMcModeAgent(agent)) applyMcModePolicy(agent)
+      else liftMcModePolicy(agent)
+    } catch (e) { logLine(`MC 模式策略失败：${e.message}`) }
+  }
+
+  const syncLiveToolPolicies = ({ refresh = false } = {}) => {
+    try {
+      for (const agent of ctx.get('agents')?.list?.() ?? []) {
+        if (refresh) mcPolicyKind.delete(agent)
+        applyMcModePolicy(agent)
+      }
+    } catch (e) { logLine(`同步已有会话的 MC 工具策略失败：${e?.message ?? e}`) }
+  }
+
   ctx.effect(() => {
     const handlers = []
-    const touch = (agent) => {
-      if (!agent?.ctx) return
-      // `applyMcModePolicy` 负责初始化 MC 会话的工作区规则文件。
-      try {
-        // 🔴 2026-09-17：**两个方向都要处理** —— 是 MC 模式（含 MC+）就套用，**不是就切到非 MC 档**。
-        //    以前只"套用"，于是 MC模式 → 标准模式 的会话会一直留着 MC 白名单（没有 pwsh），
-        //    表现就是"标准模式会话无法执行命令"（用户真机报的，见 mcRestrictRelease 的说明）。
-        if (isMcModeAgent(agent)) applyMcModePolicy(agent)
-        else liftMcModePolicy(agent)
-      } catch (e) { logLine(`MC 模式策略失败：${e.message}`) }
-    }
     for (const ev of ['agent/created', 'agent/session-start']) {
       handlers.push(ctx.on(ev, ({ agent } = {}) => touch(agent)))
     }
+    handlers.push(ctx.on('agent/disposed', ({ agent }) => releaseMcRestriction(agent)))
     // 模式被选上/切换：两个位置参数，agent 要自己找回来
     handlers.push(ctx.on('agent-preset/selected', (sessionId, presetId) => {
       // 🔴 两个方向都记：切到 MC模式（含 MC+）才进兜底名单，切走要**移出去**（否则前端入口判据会残留）
@@ -3649,6 +3670,9 @@ export function apply(ctx, rawConfig) {
      * 教训：挂到 waterfall 之前，先读那个 dispatch 模式的契约，别只看事件签名。 */
     handlers.push(ctx.on('agent/pre-step', ({ agent } = {}, next) => {
       const inner = next()
+      // 宿主在这条瀑布前已生成工具清单，注册时的 when 负责本步过滤。
+      // 在这里重试未应用的目录限制，供工具目录和后续请求使用。
+      if (agent && !mcPolicyKind.has(agent)) touch(agent)
       // 交棒一定发生；拿回内层 decision 后把提示行塞进**本步消息的最前面**（与用户那句同批送出）。
       if (inner && typeof inner.then === 'function') {
         return inner.then((decision) => enterWithNotices(agent, decision))
@@ -3674,12 +3698,13 @@ export function apply(ctx, rawConfig) {
     return () => {
       active = false
       for (const off of handlers) { try { off?.() } catch {} }
+      for (const agent of mcRestrictRelease.keys()) releaseMcRestriction(agent)
     }
   }, 'whale_craft: mc-mode policy')
 
   /* ── 管理工具：只有**非 MC 模式**会话能用（MC 模式看不见 + 调了被 guard 拒）── */
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_admin_config',
     description: '【管理】读写 whale_craft 的**全局配置**（服务器指令白名单、MC 模式的工具暴露、记忆目录…）。\n'
       + '⚠️ **MC 模式会话看不见、也调不动它**（要改配置就在普通会话或 MC+模式 里改）。\n'
@@ -3724,11 +3749,11 @@ export function apply(ctx, rawConfig) {
           throw new Error(`未知 action："${action}"（可用 get/set/unset/reset/list）`)
       }
     },
-  }))
+  })
 
   /* ─────────── 扩展点：其他 Agent 往 extensions/ 丢文件就能加工具 ───────────
    * 需求 6 的另一半："其他 Agent 要保留为它做扩展、写 Agent 的能力"。
-   * 任何 .mjs 导出 `apply(api)` 即可；api 里给了 asTool / getSession / registry /
+   * 任何 .mjs 导出 `apply(api)` 即可；api 里给了 registerTool / asTool / getSession / registry /
    * workspaceOf / ctx / config。这样别的会话可以给它加能力而**不用改这个文件**。
    * 说明文档：whale_craft/extensions/README.md
    * ------------------------------------------------------------------------ */
@@ -3739,12 +3764,16 @@ export function apply(ctx, rawConfig) {
     let files = []
     try { files = readdirSync(dir).filter((f) => f.endsWith('.mjs') || f.endsWith('.js')) } catch { return }
     if (!files.length) return
+    let active = true
     void (async () => {
       for (const f of files) {
+        const toolCount = ourToolNames.length
         try {
           const mod = await import(new URL(`./extensions/${f}`, import.meta.url).href)
+          if (!active) return
           if (typeof mod.apply === 'function') {
-            await mod.apply({ ctx, config, registry, asTool, getSession, workspaceOf, logLine })
+            await mod.apply({ ctx, config, registry, registerTool, asTool, getSession, workspaceOf, logLine })
+            if (!active) return
             const label = mod.name ?? f
             logLine(`扩展已加载：${label}`)
             ctx.logger?.info?.(`[whale_craft] 扩展已加载：${label}`)
@@ -3752,14 +3781,17 @@ export function apply(ctx, rawConfig) {
         } catch (e) {
           logLine(`扩展 ${f} 加载失败：${e.message}`)
           ctx.logger?.warn?.(`[whale_craft] 扩展 ${f} 加载失败：${e.message}`)
+        } finally {
+          if (active && ourToolNames.length !== toolCount) syncLiveToolPolicies({ refresh: true })
         }
       }
     })()
+    return () => { active = false }
   }, 'whale_craft: extensions')
 
   /* ── 诊断 ── */
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_debug_diag',
     description: '【调试】诊断：当前会话的机器人内部状态（物理/控制位/收包）——排查"走不动/收不到消息"用。'
       + '同时报工作区规则文件的投递状态（`promptInjection`）。',
@@ -3781,7 +3813,7 @@ export function apply(ctx, rawConfig) {
         promptInjection: injection,
       }
     },
-  }))
+  })
 
   // 严格模式的 JavaScript 绑定名，允许 Unicode 标识符，但变量本身只存于 Map。
   const debugVariableName = /^[$_\p{ID_Start}][$\u200C\u200D\p{ID_Continue}]*$/u
@@ -3793,7 +3825,7 @@ export function apply(ctx, rawConfig) {
     'switch', 'this', 'throw', 'true', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield',
   ])
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_debug_var_set',
     description: '【调试】在当前会话创建或更新一个变量，返回是否为新建。变量仅存于内存。',
     parameters: {
@@ -3810,9 +3842,9 @@ export function apply(ctx, rawConfig) {
       variables.set(name, JSON.parse(JSON.stringify(value)))
       return { created }
     },
-  }))
+  })
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_debug_var_get',
     description: '【调试】读取当前会话中的变量。变量不存在时省略 value。',
     parameters: {
@@ -3822,7 +3854,10 @@ export function apply(ctx, rawConfig) {
     async execute({ name }, exec) {
       return { value: getSession(exec).debugVariables.get(name) }
     },
-  }))
+  })
+
+  // 热加载插件时，有些会话的 agent/created 已经发过。
+  syncLiveToolPolicies()
 }
 
 export default { name, inject, Config, apply }

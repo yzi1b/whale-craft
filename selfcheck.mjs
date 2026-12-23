@@ -34,6 +34,7 @@ let checkWs
 }
 
 const tools = new Map()
+const toolActivations = new Map()
 const logs = []
 const registeredRoutes = []
 const archivedSessions = []
@@ -95,7 +96,11 @@ const fakeCtx = {
     debug: (m) => logs.push('[debug] ' + m),
   },
   tools: {
-    register: (def) => { tools.set(def.name, def); return () => {} },
+    register: (def, options) => {
+      tools.set(def.name, def)
+      if (options?.when) toolActivations.set(def.name, options.when)
+      return () => {}
+    },
     guard: (fn) => { guards.push(fn); return () => {} },
   },
   // DSH 0.2.2 声明式 preset 服务：插件只读取当前选择，不再复制或修改 preset。
@@ -1872,6 +1877,39 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
   // 🔴 2026-10-04 用户定："除了 MC模式 和 MC+模式，不再给其他模式暴露 mc 和 mckit 工具" ——
   //    其他模式套 **deny**（摘掉 mc_* / mc_kit_*；mc_admin_* 例外，它的用途就是在普通会话里管理）。
   {
+    // 已在插件加载前创建的会话不会再收到 agent/created。
+    // 宿主在 pre-step 瀑布前问 when，测试刻意不触发任何会话事件。
+    const existingAgent = { ctx: makeAgentCtx('standard') }
+    const admittedNames = (agent) => [...tools.keys()].filter((name) =>
+      toolActivations.get(name)?.({ agent }) !== false)
+    assert.deepEqual(admittedNames(existingAgent), ['mc_admin_config'])
+    assert.deepEqual(admittedNames(undefined), ['mc_admin_config'])
+    for (const name of ['mc_status', 'mc_kit_fs', 'mc_debug_diag']) {
+      assert.match(callGuard({ name, agent: existingAgent }), /只在 MC模式/)
+      assert.match(callGuard({ name }), /只在 MC模式/)
+    }
+    for (const preset of ['minecraft', 'minecraft-plus']) {
+      presetByCtx.set(existingAgent.ctx, preset)
+      assert.ok(admittedNames(existingAgent).includes('mc_status'))
+      assert.equal(callGuard({ name: 'mc_status', agent: existingAgent }), undefined)
+    }
+    presetByCtx.set(existingAgent.ctx, 'standard')
+    assert.deepEqual(admittedNames(existingAgent), ['mc_admin_config'])
+
+    const retryAgent = { id: 'standard-tool-retry', ctx: makeAgentCtx('standard'), session: mkSession2(checkWs), inbox: mkInbox() }
+    const get = retryAgent.ctx.get
+    retryAgent.ctx.get = () => undefined
+    fire('agent/created', retryAgent)
+    assert.deepEqual(admittedNames(retryAgent), ['mc_admin_config'])
+    retryAgent.ctx.get = get
+    const beforeRetry = restrictCalls.length
+    await preStepMessages(retryAgent)
+    const retried = restrictCalls.slice(beforeRetry).find(({ f }) => f.deny?.includes('mc_status'))
+    assert.ok(retried)
+    fire('agent/disposed', retryAgent)
+    assert.equal(restrictReleased.at(-1), retried)
+    console.log('  ✅ 普通会话在无事件或目录限制未应用时仍过滤游戏工具，目录限制失败后可以重试')
+
     const stdCalls = restrictCalls.filter((c) => c.preset === 'standard')
     const stdDeny = stdCalls.find((c) => Array.isArray(c.f?.deny))
     console.log(`  ${stdDeny && stdDeny.f.allow === undefined ? '✅' : '❌'} 非 MC 模式的会话套的是 **deny**（不是白名单）：宿主工具面不受影响`)
@@ -2004,7 +2042,6 @@ console.log('\n--- 全局配置 / mc_admin_config / MC 模式隔离 ---')
     console.log('  ✅ 上下文压缩在工具后续步和模型重试时补投片段')
     // 静态防回归：撤销路径的三块拼图必须在源码里（谁删了这里就红）
     const srcIdx = (await import('node:fs')).readFileSync(new URL('./index.js', import.meta.url), 'utf8')
-    console.log(`  ${/const mcRestrictRelease = new WeakMap\(\)/.test(srcIdx) && /const liftMcModePolicy = \(agent\)/.test(srcIdx) ? '✅' : '❌'} 源码里有撤销路径（mcRestrictRelease + liftMcModePolicy）`)
     console.log(`  ${/if \(isMcModeAgent\(agent\)\) applyMcModePolicy\(agent\)[\s\S]{0,80}else liftMcModePolicy\(agent\)/.test(srcIdx) ? '✅' : '❌'} touch() 是**双向**的（是 MC 就套、不是就撤）`)
     console.log(`  ${/mcRestrictRelease\.set\(agent, release\)/.test(srcIdx) ? '✅' : '❌'} 套用时**存下** disposer（不存就没法撤）`)
     console.log(`  ${/const deliveredRelsFor = \(agent, rels\)/.test(srcIdx) ? '✅' : '❌'} 源码里有"回读会话日志判已投递"（deliveredRelsFor）`)

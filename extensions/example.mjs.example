@@ -3,7 +3,7 @@
  * 扩展示例（**把文件名后缀改成 .mjs 就会被自动加载**）
  * ============================================================================
  * 演示三件事：
- *   1. 怎么用 asTool 注册一个新工具
+ *   1. 怎么用 registerTool 注册一个新工具
  *   2. 怎么拿到当前会话的 bot
  *   3. 怎么用 withTimeout 保护可能挂住的调用
  * ============================================================================
@@ -12,10 +12,10 @@ import { withTimeout } from '../src/minecraft/core.mjs'
 
 export const name = 'example'
 
-export async function apply ({ ctx, asTool, getSession, logLine }) {
+export async function apply ({ registerTool, getSession, logLine }) {
   logLine('扩展示例已加载（这行只在加载时出现一次）')
 
-  ctx.tools.register(asTool({
+  registerTool({
     name: 'mc_example_ping',
     description: '扩展示例：报到一下，顺便看看我在不在线。',
     parameters: {
@@ -36,5 +36,5 @@ export async function apply ({ ctx, asTool, getSession, logLine }) {
         // await withTimeout(bot.someRiskyCall(), 5000, '说明')
       }
     },
-  }))
+  })
 }

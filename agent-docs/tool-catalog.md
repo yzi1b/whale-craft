@@ -1,9 +1,9 @@
 # 工具目录（37 个）
 
-> 快照：**0.2.0**（开发中，未发布）。注册全部在 `index.js` 的 `apply()` 内（`ctx.tools.register(asTool({...}))`），
+> 快照：**0.2.0**（开发中，未发布）。内置工具通过 `index.js` 的 `registerTool()` 注册，内部统一调用 `asTool()`，
 > 分四段：`mc_*`（游戏内，28）/ `mc_kit_*`（游戏外辅助，4）/ `mc_admin_*`（管理，1）/ `mc_debug_*`（调试，4）。
 > 可见性按模式分档（2026-10-04）：**MC模式** 只见 mc/mckit + 文件工具 + `job_*`/`goal_*`/`todo_write` + 宿主 `web_search` + 文件交付 `present`；**MC+模式** 全量可见（含 admin）；
-> **其他模式** 隐藏 mc_* / mc_kit_*（仅保留 `mc_admin_*`），另有 guard 硬拒兜底。
+> **其他模式** 通过注册时的 `when` 从每步模型工具清单中过滤 `mc_*`（仅保留 `mc_admin_*`）。会话目录同步应用 `deny`，调用守卫再次检查当前模式。
 > 🔴 **调试工具（`mc_debug_*`）另受「MC设置 → 调试」的 `exposeDebugTools` 开关门控**（2026-10-05）：关时在 MC/MC+ 也不暴露（白名单 / MC+ deny / guard 三处）。
 > 🔴 **宿主 `web_search` 受「MC设置 → 联网搜索」的 `allowWebSearch` 门控（2026-10-08，默认开）**：MC 模式关时摘掉 + guard 硬拒；**MC+ 不受限**（其组成本来就有 tool-web）。
 > 🔴 **`mc_kit_web_fetch` 受「MC设置 → 联网搜索 → 网页抓取」门控**（2026-10-08）：`webFetchEnabled`（默认关）+ 域名表（`webFetchDomains` / `allowAllFetchDomains`）+「允许的内容类型」三开关（`webFetchAllowHtml` / `webFetchAllowText` / `webFetchAllowImage`，默认都开）。**MC 与 MC+ 都过**（白名单 + guard；内容类型只能拿到响应后判，见工具一节）。

@@ -121,11 +121,11 @@ kind 变化先 release 再套新）：
 | --- | --- | --- | --- |
 | `mc` | minecraft | `restrict({allow})` 白名单：mc_*（按 `hideAdminTools` 去 / 留 `mc_admin_*`）+ mc_kit_* + 文件工具（`MC_FILE_TOOLS`）+ **后台任务/目标/待办**（`job_*` / `get_goal` / `create_goal` / `update_goal` / `todo_write`，`MC_EXTRA_HOST_TOOLS`）+ **联网搜索**（宿主 `web_search`，`MC_WEB_SEARCH_TOOL`，按 `allowWebSearch`，默认开）+ 文件交付 `present` + `mcMode.allowOtherTools`；`mc_debug_*` 仅当 `exposeDebugTools` 开时才进；`mc_kit_web_fetch` 仅当 `webFetchEnabled` 开时才进 | ① admin 硬拒 ② `exposeDebugTools` 关时拒 `mc_debug_*` ③ `allowWebSearch` 关时拒 `web_search` ④ **`webFetchEnabled` 关 / 域名不在表里时拒 `mc_kit_web_fetch`**（两档 MC 都过）⑤ 凭据/secrets 硬拒 ⑥ 受保护文件只读 ⑦ 文件 jailed `.whale-craft/`（空路径也算越界）⑧ `present` 限会话工作区 |
 | `mc-plus` | minecraft-plus | **不套白名单**（组成=标准全表，mc/mckit 走全局注册直接可见；`mc_admin_*` 也可见）；仅当 `exposeDebugTools` 关时 `restrict({deny})` 掉 `mc_debug_*`。**联网搜索不受 `allowWebSearch` 影响**（全表里本来就有 tool-web） | 仅凭据/secrets 硬拒（文件全工作区；受保护文件按宿主默认） |
-| `other` | 其余 | `restrict({deny})`：`mc_*`（mc_admin_* 除外）+ `mc_kit_*` 从可见面摘掉 | **拒调** mc_* / mc_kit_*（mc_admin_* 除外）—— "不再给其他模式暴露"的第二道锁 |
+| `other` | 其余 | 工具注册的 `when` 在宿主生成每步工具清单时排除 `mc_*`（`mc_admin_*` 除外）。会话的 `restrict({deny})` 同步过滤工具目录 | 调用时按现场模式拒绝 `mc_*`（`mc_admin_*` 除外） |
 
 - ⚠️ 白名单只能**收窄**：不能凭空添加 preset 没挂的工具（宿主报错里 `known global tools:` 可直接解析后过滤重试）；`restrict` 是**黏性**的，切换靠 disposer。
 - **无工作区 → 整体拒绝**：会话没选工作区时，MC/MC+ 都不套策略、不注入、不建记忆目录；「MC设置」API 400 并说明原因（`noWorkspaceRefused`）。
-- 模式切换触发点：`agent/created`、`agent/session-start`、`agent-preset/selected` 三个钩子里双向对账（`touch` → apply/lift）；`liftMcModePolicy` 撤回提示行 + 切到 `other` 档（漏撤回曾是"标准模式没 pwsh"的事故）。
+- 工具限制在会话创建、开始或切换 preset 时应用。插件加载后同步已有会话，扩展注册后刷新工具名单。失败的限制保留重试机会，`agent/pre-step` 可重试目录限制。DSH 在这个瀑布前已经组装模型工具清单，因此本步的过滤靠注册时的 `when`。会话销毁或插件卸载时释放限制。
 - 看门狗闸门 `watchdogGate` 现场判 `isMcModeAgent`（两档都放行，切出闭嘴）。
 
 ## 8. MC模式 / MC+模式 的 preset（DSH 0.2.2：包内声明）
