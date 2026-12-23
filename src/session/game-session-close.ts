@@ -33,8 +33,18 @@ export interface GameSessionCloseNotice extends GameSessionCloseInput {
 
 const DEFERRED_KINDS = new Set<GameSessionCloseKind>(['archived', 'runtime-shutdown'])
 
+function closeReasonText (value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value instanceof Error) return value.message
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'object') {
+    try { return JSON.stringify(value) } catch { return '' }
+  }
+  return String(value)
+}
+
 export function sanitizeGameSessionCloseText (value: unknown, maxLength = 500): string {
-  const text = String(value ?? '')
+  const text = closeReasonText(value)
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\b(password|passwd|access[_-]?token|refresh[_-]?token|authorization)\s*[:=]\s*[^\s,;]+/gi, '$1=[已隐藏]')
     .replace(/\s+/g, ' ')

@@ -84,9 +84,20 @@ const yggCompat = (() => {
   } catch (e) { return `skip:${e?.code ?? e?.message ?? 'unknown'}` }
 })()
 
+/** 未知值 → 错误文本（Error 取 message、普通对象取 JSON；绝不产出 "[object Object]"）。 */
+function unknownErrorText (e, fallback = '') {
+  if (e instanceof Error) return e.message
+  if (typeof e === 'string') return e
+  if (e && typeof e === 'object') {
+    if (typeof e.message === 'string' && e.message) return e.message
+    try { return JSON.stringify(e) } catch { return fallback }
+  }
+  return e === null || e === undefined ? fallback : String(e)
+}
+
 /** 认证类失败 → 给用户看的可执行错误（needUserAction 让前端/工具照原样转达） */
 export function friendlyAuthError (e) {
-  const raw = String(e?.message ?? e ?? '')
+  const raw = unknownErrorText(e)
   if (/ForbiddenOperationException|InvalidToken|invalid session|Unauthorized|HTTP 40[13]|HTTP 400/i.test(raw)) {
     const err = new Error(`皮肤站认证被拒（${raw}）：这个账户当前的登录令牌在那个认证服上无效`)
     err.needUserAction = true
@@ -198,7 +209,14 @@ function normalizeBaseUrl (url) {
  * 排查"插件到底加载了没"全靠这一行（曾因为没有它而误判成"工具没注册"）。
  */
 export function logLine (...args) {
-  const line = `[whale_craft ${new Date().toISOString().slice(11, 19)}] ${args.join(' ')}`
+  const text = args.map((arg) => {
+    if (typeof arg === 'string') return arg
+    if (arg === null || arg === undefined) return ''
+    if (arg instanceof Error) return arg.message
+    if (typeof arg === 'object') { try { return JSON.stringify(arg) } catch { return '' } }
+    return String(arg)
+  }).join(' ')
+  const line = `[whale_craft ${new Date().toISOString().slice(11, 19)}] ${text}`
   try {
     if (!existsSync(dirname(DEFAULTS.logFile))) mkdirSync(dirname(DEFAULTS.logFile), { recursive: true })
     appendFileSync(DEFAULTS.logFile, line + '\n')
@@ -364,6 +382,76 @@ export function pickupPayload (packet, collected) {
   }
 }
 
+let _prismarineChatMod = null
+
+/** 懒加载 mineflayer 依赖树里的 prismarine-chat（拿不到就返回 null，调用方走手写兜底）。 */
+function prismarineChatModule () {
+  if (_prismarineChatMod !== null) return _prismarineChatMod || null
+  try {
+    const mod = requireFromMineflayer('prismarine-chat')
+    _prismarineChatMod = (mod && (typeof mod === 'function' || typeof mod.processNbtMessage === 'function')) ? mod : false
+  } catch { _prismarineChatMod = false }
+  return _prismarineChatMod || null
+}
+
+const stripChatCodes = (text) => String(text).replace(/§./g, '')
+
+/**
+ * 把 Minecraft 聊天组件渲染成纯文本（去掉 § 样式码）。
+ *
+ * 🔴 不能直接把未知值 String()：1.20.3+ 的 kick_disconnect.reason、player_chat.networkName
+ *    等字段走 anonymousNbt，解出来是 { type: 'compound'|'string'|..., value: ... } 裸 NBT 对象，
+ *    String() 只会得到 "[object Object]"（2026-12-23 真机：被踢报错、看门狗 self chat 的 player.name）。
+ *
+ * 支持：普通文本 / JSON 字符串 / JSON 组件对象 / 裸 NBT / ChatMessage 实例（toString）。
+ * @param {unknown} value
+ * @param {{ language?: unknown } | null} [registry] 可选 mineflayer bot.registry（translate 组件可借它翻译）
+ */
+export function chatComponentText (value, registry = null) {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (trimmed.startsWith('{') || trimmed.startsWith('[') || trimmed.startsWith('"')) {
+      try { return chatComponentText(JSON.parse(trimmed), registry) } catch {}
+    }
+    return stripChatCodes(value)
+  }
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return String(value)
+  if (typeof value !== 'object') return ''
+  // 裸 NBT（protodef anonymousNbt）
+  if (typeof value.type === 'string' && Object.hasOwn(value, 'value')) {
+    const mod = prismarineChatModule()
+    try {
+      const json = mod?.processNbtMessage?.(value)
+      if (json) return chatComponentText(JSON.parse(json), registry)
+    } catch {}
+    return chatComponentText(value.value, registry)
+  }
+  if (Array.isArray(value)) return value.map((part) => chatComponentText(part, registry)).join('')
+  // ChatMessage 实例 / 自带 toString 的对象（但排除 Object.prototype.toString）
+  if (typeof value.toString === 'function' && value.toString !== Object.prototype.toString) {
+    try {
+      const text = value.toString()
+      if (typeof text === 'string' && text && text !== '[object Object]') return stripChatCodes(text)
+    } catch {}
+  }
+  // JSON 文本组件：有 registry 时让 prismarine-chat 渲染（能翻译 translate + 拼接 with）
+  const mod = prismarineChatModule()
+  if (mod && registry) {
+    try {
+      const ChatMessage = mod(registry)
+      const text = new ChatMessage(value).toString()
+      if (typeof text === 'string' && text && text !== '[object Object]') return stripChatCodes(text)
+    } catch {}
+  }
+  let out = ''
+  if (typeof value.text === 'string' || typeof value.text === 'number') out += String(value.text)
+  else if (typeof value.translate === 'string') out += value.translate
+  if (Array.isArray(value.with)) out += value.with.map((part) => chatComponentText(part, registry)).join('')
+  if (Array.isArray(value.extra)) out += value.extra.map((part) => chatComponentText(part, registry)).join('')
+  return stripChatCodes(out)
+}
+
 /** 方块名 → 单字符（给没有视觉的模型"看"地形） */
 export function glyphOf (name) {
   if (!name) return '?'
@@ -472,7 +560,14 @@ export class McBot extends EventEmitter {
   }
 
   log (...args) {
-    const line = `[whale_craft ${new Date().toISOString().slice(11, 19)}] ${args.join(' ')}`
+    const text = args.map((arg) => {
+      if (typeof arg === 'string') return arg
+      if (arg === null || arg === undefined) return ''
+      if (arg instanceof Error) return arg.message
+      if (typeof arg === 'object') { try { return JSON.stringify(arg) } catch { return '' } }
+      return String(arg)
+    }).join(' ')
+    const line = `[whale_craft ${new Date().toISOString().slice(11, 19)}] ${text}`
     this.emit('log', line)
     try { appendFileSync(this.cfg.logFile, line + '\n') } catch {}
   }
@@ -501,7 +596,7 @@ export class McBot extends EventEmitter {
    * @returns {Error} 归一化后的错误（调用方想用就用）
    */
   #reportError (e) {
-    const err = e instanceof Error ? e : new Error(String(e?.message ?? e ?? '未知错误'))
+    const err = e instanceof Error ? e : new Error(unknownErrorText(e, '未知错误'))
     if (err.message) this.lastError = err.message
     try { this.log(`连接/运行错误：${err.message}`) } catch { /* 日志失败不致命 */ }
     try {
@@ -784,7 +879,7 @@ export class McBot extends EventEmitter {
         const sourceEntity = b.entities?.[Number(packet.sourceCauseId) - 1] ?? b.entities?.[Number(packet.sourceDirectId) - 1] ?? null
         pendingDamage = {
           type: damageTypes.get(Number(packet.sourceTypeId)) ?? damageTypes.get(Number(packet.sourceTypeId) - 1) ?? null,
-          source: sourceEntity?.username ?? sourceEntity?.displayName ?? sourceEntity?.name ?? sourceEntity?.type ?? null,
+          source: sourceEntity ? (chatComponentText(sourceEntity.username ?? sourceEntity.displayName ?? sourceEntity.name ?? sourceEntity.type ?? '') || null) : null,
         }
       })
       b._client.on('collect', (packet) => {
@@ -796,7 +891,7 @@ export class McBot extends EventEmitter {
       let dupe = false
       b.on('error', (e) => { this.#reportError(e) })
       b.on('kicked', (r) => {
-        const text = typeof r === 'string' ? r : JSON.stringify(r)
+        const text = chatComponentText(r, b.registry).trim() || '未提供原因'
         this.lastError = `被踢: ${text.slice(0, 300)}`
         // 「已连接」类顶号错误短时间重试（服务器放掉旧会话要几秒）
         if (/already connected|already logged/i.test(text) && Date.now() - b._createdAt < 9000) dupe = true
@@ -809,7 +904,7 @@ export class McBot extends EventEmitter {
         //    以前这里只写日志：于是"被踢之后 mc_status 还说在线、看门狗还挂着、AI 以为还在游戏里"。
         const current = this.bot === b
         const willReconnect = Boolean(this.autoReconnect && current && !this.stopped)
-        this.log('连接结束', r ?? '')
+        this.log('连接结束', chatComponentText(r, b.registry))
         // 「断线期」标记：一直置到**真重连成功**为止。
         if (willReconnect) this.reconnectPending = true
         this.emit('offline', { sub, reason: why, willReconnect, current, at: Date.now() })
@@ -846,11 +941,14 @@ export class McBot extends EventEmitter {
           const t = setTimeout(() => finish(() => reject(new Error(`连接 ${sub} 超时`))), this.cfg.connectTimeoutMs)
           const onErr = (e) => { if (VERSION_RE.test(String(e?.message ?? ''))) finish(() => reject(e)) }
           const onEnd = (r) => {
-            const msg = String(this.lastError ?? (typeof r === 'string' ? r : JSON.stringify(r ?? '')))
+            const msg = String(this.lastError ?? chatComponentText(r, b.registry))
             if (VERSION_RE.test(msg)) finish(() => reject(new Error(msg)))
           }
           b.once('spawn', () => finish(() => resolve()))
-          b.once('kicked', (r) => finish(() => reject(new Error(`被踢: ${String(r).slice(0, 200)}`))))
+          b.once('kicked', (r) => {
+            const reason = (chatComponentText(r, b.registry).trim() || '未提供原因').slice(0, 200)
+            finish(() => reject(new Error(`被踢: ${reason}`)))
+          })
           b.on('error', onErr)
           b.on('end', onEnd)
         })
@@ -1239,7 +1337,7 @@ export class McBot extends EventEmitter {
     })
     b._client?.on?.('player_chat', (p) => {
       pendingPositionChat = null
-      const who = String(p?.networkName?.value ?? p?.networkName ?? '?')
+      const who = chatComponentText(p?.networkName, b.registry).trim() || '?'
       const text = p?.plainMessage ?? ''
       this.#emitPlayerChat(who, text, b.username)
     })
@@ -1252,7 +1350,7 @@ export class McBot extends EventEmitter {
   }
 
   #plain (msg) {
-    try { return msg.toString().replace(/§./g, '') } catch { return String(msg) }
+    return chatComponentText(msg)
   }
 
   /**
@@ -1292,12 +1390,7 @@ export class McBot extends EventEmitter {
   #playerChatFrom (msg, plain) {
     const t = String(msg?.translate ?? '')
     const withParts = Array.isArray(msg?.with) ? msg.with : []
-    const partText = (p) => {
-      if (p === null || p === undefined) return ''
-      if (typeof p === 'string') return p
-      if (typeof p.text === 'string') return p.text
-      try { return String(p) } catch { return '' }
-    }
+    const partText = (p) => chatComponentText(p)
 
     // ① 队伍聊天：who 取**发送者**（with[1]），不是队伍名
     if (/^chat\.type\.team\./.test(t)) {
@@ -1461,12 +1554,11 @@ export class McBot extends EventEmitter {
   players () {
     const b = this.bot
     if (!b?.players) return { online: false, players: [] }
-    const strip = (s) => String(s ?? '').replace(/§[0-9a-fk-or]/gi, '')
     return {
       online: true,
       self: b.username ?? null,
       players: Object.values(b.players).map((p) => ({
-        tabName: strip(p.displayName ?? p.username ?? '') || null,
+        tabName: chatComponentText(p.displayName ?? p.username ?? '') || null,
         username: p.username ?? null,
         uuid: p.uuid ?? null,
       })),
@@ -2346,7 +2438,7 @@ export class McBot extends EventEmitter {
 export function libraryInfo () {
   const out = { mineflayer: null, testedVersions: [], oldest: null, latest: null, dataVersions: null, error: null, yggdrasilCompat: yggCompat }
   try { out.mineflayer = installBeyond().mineflayer } catch (e) {
-    out.error = String(e?.message ?? e)
+    out.error = unknownErrorText(e)
     return out
   }
   const range = supportedRange()

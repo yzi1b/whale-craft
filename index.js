@@ -29,7 +29,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync, copyFi
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { resolve, sep, join, isAbsolute, dirname, basename, relative } from 'node:path'
-import { McBot, lossless, logLine, libraryInfo } from './src/minecraft/core.mjs'
+import { McBot, lossless, logLine, libraryInfo, chatComponentText } from './src/minecraft/core.mjs'
 import { defineTool, toolDefKind } from './src/host/tool-def.mjs'
 import { createPromptSegmentInjector, loadPromptSegments, promptEnvironmentHash, readSegmentBatch } from './src/prompt/prompt-segments.ts'
 import { Watchdog } from './src/session/watchdog.ts'
@@ -220,10 +220,11 @@ class McSession {
     })
     const observeChat = ({ who, text }, isSelf = false) => {
       const raw = self.bot.bot
+      const name = chatComponentText(who).trim() || '?'
       const me = raw?.entity?.position
-      const them = raw?.players?.[who]?.entity?.position
+      const them = raw?.players?.[name]?.entity?.position
       const distance = me && them ? Math.hypot(me.x - them.x, me.y - them.y, me.z - them.z) : null
-      self.observeWatchdog('message.chat', { player: { name: who, uuid: raw?.players?.[who]?.uuid ?? null }, isSystem: false, type: null, content: text }, { distance, onlineCount: Object.keys(raw?.players ?? {}).length, isSelf })
+      self.observeWatchdog('message.chat', { player: { name, uuid: raw?.players?.[name]?.uuid ?? null }, isSystem: false, type: null, content: text }, { distance, onlineCount: Object.keys(raw?.players ?? {}).length, isSelf })
     }
     this.bot.on('chat', (event) => observeChat(event, false))
     this.bot.on('selfChat', (event) => observeChat(event, true))

@@ -7,7 +7,7 @@
 
 ## 1. `src/minecraft/core.mjs` —— McBot（mineflayer 封装，不依赖 DSH 服务）
 
-**导出**：`McBot`（default 也是它）、`Vec3`、`DEFAULTS`、`TIMEOUTS`、`DEFAULT_COMMAND_WHITELIST`、`withTimeout`、`raceAbort`、`lossless`、`glyphOf`、`logLine`、`libraryInfo`、`sessionFlags`、`takeAuthJoinError`、`wrapYggdrasilServer`、`friendlyAuthError`。
+**导出**：`McBot`（default 也是它）、`Vec3`、`DEFAULTS`、`TIMEOUTS`、`DEFAULT_COMMAND_WHITELIST`、`withTimeout`、`raceAbort`、`lossless`、`glyphOf`、`logLine`、`libraryInfo`、`sessionFlags`、`takeAuthJoinError`、`wrapYggdrasilServer`、`friendlyAuthError`、`chatComponentText`。
 
 ### 工具函数
 
@@ -16,6 +16,7 @@
 - `lossless(value)`：宿主工具返回值校验要求纯 JSON（原型必须是 `Object.prototype`/null，不允许 `-0`）。类实例只留自有可枚举属性、Vec3→`{x,y,z}`、Date→ISO、Map/Set 展开、循环→`'[circular]'`、NaN/±Inf→null。
 - `logLine(...)`：独立落盘（无实例也能用），前缀 `[whale_craft HH:MM:SS]`，写 `DEFAULTS.logFile`（默认 `$DSH_HOME/whale_craft/logs/whale-craft.log`，`MC_LOG` 可覆盖；**不写包目录**）。
 - `libraryInfo()`：报 mineflayer 版本 / testedVersions / minecraft-data 版本，不连服。
+- `chatComponentText(value, registry?)`：把 Minecraft 聊天组件（普通文本 / JSON / 网络裸 NBT `anonymousNbt` / `ChatMessage`）渲染成纯文本（去 `§` 样式码）。**不能直接 `String()` 对象**：1.20.3+ 的 `kick_disconnect.reason`、`player_chat.networkName` 是裸 NBT，`String()` 只会得到 `[object Object]`（2026-12-23 真机：被踢报错、看门狗 self chat 的 `player.name`）。有 `bot.registry` 时借 prismarine-chat 翻译 `translate` 组件。
 - `sessionFlags(mode)`：离线账户 `haveCredentials/useAccessToken=false`（假 token 做 session join 会 `ForbiddenOperationException`，真炸过）；yggdrasil=true。
 - `wrapYggdrasilServer` / `takeAuthJoinError` / `friendlyAuthError`：yggdrasil 库新旧回调兼容层 + 认证错误转"可执行的人话"（`needUserAction:true`）。
 

@@ -893,6 +893,33 @@ console.log('\n--- 聊天识别（未签名 system_chat 也要算玩家说话）
   fake.emit('message', ...sysChat('Test_Bot', '我自己说的话'))
   console.log(`  ${chats.length === 0 && selfChats.length === 1 ? '✅' : '❌'} 自己说的话单独进入 selfChat（不冒充别人喊我）`)
 
+  // 🔴 2026-12-23 真机：1.20.3+ 的 player_chat.networkName / kick_disconnect.reason 是 anonymousNbt
+  //    （{ type:'compound', value:{ text:{ type:'string', value } } }），String() 会得到 [object Object]。
+  const { chatComponentText } = await import('./src/minecraft/core.mjs')
+  const nbtText = (value) => ({ type: 'compound', value: { text: { type: 'string', value } } })
+  const nbtWhoChats = []
+  const nbtWhoSelf = []
+  const b2 = new McBot({ instanceId: 'sc-chat-nbt-' + Math.random().toString(36).slice(2, 7) })
+  const fake2 = mkChatBot('DeepSeek')
+  b2.wireChatEvents(fake2)
+  b2.on('chat', (c) => nbtWhoChats.push(c))
+  b2.on('selfChat', (c) => nbtWhoSelf.push(c))
+  fake2._client.emit('player_chat', { networkName: nbtText('Tester'), plainMessage: '新协议的公屏消息' })
+  fake2._client.emit('player_chat', { networkName: nbtText('DeepSeek'), plainMessage: '我自己发的消息' })
+  console.log(`  ${nbtWhoChats.length === 1 && nbtWhoChats[0].who === 'Tester' && nbtWhoChats[0].text === '新协议的公屏消息' && nbtWhoSelf.length === 1 && nbtWhoSelf[0].who === 'DeepSeek' ? '✅' : '❌'} 🔴 player_chat 的裸 NBT networkName 渲染成玩家名（不是 [object Object]）`)
+  const { requireFromMineflayer: reqReg } = await import('./src/minecraft/protocol-stack.ts')
+  const chatRegistry = reqReg('prismarine-registry')('1.21.11')
+  const nbtKickText = chatComponentText(nbtText('你已被本服封禁'))
+  const translatedKick = chatComponentText({ translate: 'multiplayer.disconnect.banned' }, chatRegistry)
+  console.log(`  ${nbtKickText === '你已被本服封禁' && translatedKick === 'You are banned from this server' ? '✅' : '❌'} 踢出原因（裸 NBT / translate 组件）渲染成人话：${JSON.stringify(nbtKickText)} / ${JSON.stringify(translatedKick)}`)
+  console.log(`  ${chatComponentText('§c服务器已关闭') === '服务器已关闭' && chatComponentText(JSON.stringify({ text: 'JSON 理由' })) === 'JSON 理由' && chatComponentText({}) === '' ? '✅' : '❌'} chatComponentText 处理 § 样式 / JSON 字符串 / 空对象（永不产出 [object Object]）`)
+  const customStrText = chatComponentText({ toString: () => '§a玩家甲' })
+  const blockedObjText = chatComponentText({ toString: () => '[object Object]' })
+  const logLineObj = (await import('./src/minecraft/core.mjs')).logLine({ player: { name: 'DeepSeek' } }, 'ok')
+  console.log(`  ${customStrText === '玩家甲' && blockedObjText === '' && logLineObj.includes('{"player":{"name":"DeepSeek"}}') && !logLineObj.includes('[object Object]') ? '✅' : '❌'} 自定义 toString 对象 / logLine 也不产出 [object Object]`)
+  const coreChatSrc = (await import('node:fs')).readFileSync(new URL('./src/minecraft/core.mjs', import.meta.url), 'utf8')
+  console.log(`  ${!/被踢: \$\{String\(r\)/.test(coreChatSrc) && /b\.once\('kicked', \(r\) => \{[\s\S]{0,160}chatComponentText\(r, b\.registry\)/.test(coreChatSrc) && /'player_chat', \(p\) => \{[\s\S]{0,160}chatComponentText\(p\?\.networkName/.test(coreChatSrc) ? '✅' : '❌'} 被踢原因与 player_chat 玩家名都走 chatComponentText（源码断言）`)
+
   const forcedMoves = []
   const pushedMoves = []
   const fallStarts = []

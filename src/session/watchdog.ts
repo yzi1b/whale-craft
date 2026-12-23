@@ -80,7 +80,23 @@ interface LogEntry {
   text: string
 }
 
-const errorText = (error: unknown): string => error instanceof Error ? error.message : String(error)
+const errorText = (error: unknown): string => {
+  if (error instanceof Error) return error.message
+  if (typeof error === 'string') return error
+  if (error === null || error === undefined) return ''
+  if (typeof error === 'object') {
+    try { return JSON.stringify(error) } catch { return '' }
+  }
+  return String(error)
+}
+
+/** 宿主取消参数可能是对象/Error：别让它变成 "[object Object]" 混进关闭原因。 */
+const reasonText = (value: unknown): string => {
+  if (typeof value === 'string') return value
+  if (value instanceof Error) return value.message
+  if (value === null || value === undefined) return ''
+  try { return JSON.stringify(value) } catch { return '' }
+}
 
 export class Watchdog {
   readonly ctx: WatchdogContext
@@ -282,7 +298,8 @@ export class Watchdog {
         owner: ownerId,
         run: () => ({
           cancel: (value: unknown) => {
-            const reason = value ? `被取消（${String(value)}）` : '被取消'
+            const detail = reasonText(value)
+            const reason = detail ? `被取消（${detail}）` : '被取消'
             if (this.onCancel) this.onCancel(reason)
             else this.record('lifecycle', `后台 job 请求关闭，但没有游戏会话关闭入口：${reason}`)
           },
