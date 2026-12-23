@@ -23,10 +23,13 @@ Send a standard Minecraft STATUS ping to check a server's reachability and retri
 
 ### mc_connect
 
-Connect to a Minecraft server. Use this tool to enter a server.
+Connect to a Minecraft server using an account configured in MC Settings (MC设置).
 
 - address: **string** *required* Server address such as `example.com` or `example.com:25566`. The default port is 25565.
-- account: **string** *required* Account `innerID` from `mc_accounts`.
+- account: **string** Account `innerID` from `mc_accounts`. If omitted, use the account selected for this session or the default account.
+- version: **string** Minecraft version the virtual client uses and advertises in the handshake. Omit or leave blank to detect the target server version automatically.
+
+For example, set `version` to `26.4.1` to use the corresponding Minecraft Java protocol. Automatic reconnection keeps the specified version or detects the server version again if omitted.
 
 ### mc_accounts
 

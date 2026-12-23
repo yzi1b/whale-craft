@@ -352,7 +352,11 @@ console.log('\n--- 看门狗 v2 ---')
       const host = '127.0.0.1'
       const sub = 'lobby.example.test'
       const username = 'ReconnectBot'
-      const server = requireMc('minecraft-protocol').createServer({ 'online-mode': false, host, port: 0, version })
+      let statusProbes = 0
+      const server = requireMc('minecraft-protocol').createServer({
+        'online-mode': false, host, port: 0, version,
+        beforePing() { statusProbes++ },
+      })
       const joins = []
       server.on('playerJoin', (client) => {
         joins.push(client)
@@ -371,7 +375,8 @@ console.log('\n--- 看门狗 v2 ---')
         const port = server.socketServer.address().port
         const opts = { host, port, auth: { mode: 'offline', name: username } }
         const original = await bot.connect(opts)
-        assert.equal(await bot.connect(opts), original)
+        assert.ok(statusProbes > 0)
+        assert.equal(await bot.connect({ ...opts, version: '  ' }), original)
         assert.deepEqual(bot.connectionView(), { host, port, version })
         await withTimeout(once(joins[0], 'tick_end'), 1000, 'Mineflayer 原生 tick_end')
 
@@ -393,6 +398,26 @@ console.log('\n--- 看门狗 v2 ---')
           [sub, port, username], [sub, port, username], [sub, port, username],
         ])
         console.log('  ✅ #13：网络断开后沿用地址、非默认端口、握手子服与账户，首次重试失败后自动恢复')
+
+        const autoBot = bot.bot
+        const beforeExplicit = statusProbes
+        await assert.rejects(bot.connect({ ...opts, version: '99.99' }), /指定的连接版本 99\.99/)
+        assert.equal(bot.bot, autoBot)
+        const explicit = await bot.connect({ ...opts, version: ` ${version} ` })
+        assert.notEqual(explicit, autoBot)
+        assert.equal(joins.at(-1).protocolVersion, 769)
+        assert.equal(statusProbes, beforeExplicit)
+        assert.equal(await bot.connect({ ...opts, version }), explicit)
+
+        bot.reconnectDelay = 10
+        const explicitResumed = withTimeout(once(bot, 'reconnect'), 3000, '指定版本后的自动重连')
+        joins.at(-1).socket.end()
+        await explicitResumed
+        assert.notEqual(bot.bot, explicit)
+        assert.equal(joins.at(-1).protocolVersion, 769)
+        assert.deepEqual(bot.connectionView(), { host, port, version })
+        assert.equal(statusProbes, beforeExplicit)
+        console.log('  ✅ mc_connect：留空探测版本，指定版本后使用对应握手协议且重连保持设置')
       } finally {
         await bot.disconnect('自检结束', { graceMs: 100 })
         server.close()
@@ -3004,16 +3029,12 @@ console.log('\n--- 放置可行性判据 ---')
 // ── mc_connect 必须接受全部连接参数（工具化，不再强绑服务器）──
 console.log('\n--- mc_connect 参数面 ---')
 // defineTool 会把 parameters 归一成 JSON Schema，真正的参数在 .properties 里
-// 2026-10-05（用户定）：凭据参数早已移除；连接参数收成单一 `address` + `account`
-// （host/port/subserver/version 全部移除——地址自带端口，版本永远自动探测，无子服概念）
 const raw = tools.get('mc_connect').parameters ?? {}
 const cp = Object.keys(raw.properties ?? raw)
-const need = ['address', 'account']
-const gone = ['authUrl', 'authUser', 'authPass', 'host', 'port', 'subserver', 'version']
-const missing = need.filter((k) => !cp.includes(k))
-const leaked = gone.filter((k) => cp.includes(k))
-console.log(missing.length ? `  ❌ 缺少参数：${missing.join(', ')}` : `  ✅ 连接参数齐全：${cp.join(', ')}`)
-console.log(leaked.length ? `  ❌ 已移除的参数又回来了：${leaked.join(', ')}` : '  ✅ mc_connect 只有 address/account（无凭据、无 host/port/subserver/version）')
+assert.deepEqual(cp.sort(), ['account', 'address', 'version'])
+assert.deepEqual(raw.required, ['address'])
+assert.equal(raw.properties.version.type, 'string')
+console.log('  ✅ mc_connect 参数为 address 和可选的 account、version')
 {
   // 🔴 2026-10-05：版本不受支持时 mineflayer 在 spawn 前 async 抛 "No data available for version X"，
   //    必须快速失败并映射成明确错误——否则表层报成误导性的"连接超时"（真机 26.2 服务器）。

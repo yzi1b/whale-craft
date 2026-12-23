@@ -7,6 +7,7 @@
 
 ## [未发布]
 
+- 【变更】`mc_connect` 恢复可选的客户端版本参数。留空时自动识别服务器版本，重连沿用原来的选择。
 - 【新增】接入 mineflayer-beyond 和 mc-data-beyond，增加 Minecraft Java 26.2、26.3、26.4 和 26.4.1 支持。移动 tick 结束包现在由 Mineflayer 发送。
 - 【修复】游戏协议栈依赖（mineflayer-beyond / mc-data-beyond）升级到 0.1.1，修复其包清单带 UTF-8 BOM 导致 DSH 启动时拒绝加载插件的问题。
 

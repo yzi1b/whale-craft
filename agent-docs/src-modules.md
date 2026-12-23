@@ -23,11 +23,11 @@
 
 - 构造：`{...config, instanceId}`；字段含 `bot/sub/connecting/connectedAt/lastError/autoReconnect/reconnectDelay/reconnecting/reconnectPending/chat/stopped/lastTimeout/abortSignal/stats{connects,deaths,chats,lastEventAt,timeouts}`。
 - **`online` getter** = `bot.entity 存在 && _client.ended !== true` —— 幽灵在线的判据（见下）。
-- `connect(opts)`：参数 `{host, port, auth, onAuth}`；`auth` 是**唯一凭据入口**（`{mode:'offline'|'yggdrasil', username, password?, server?...}`），绝不出现在任何返回值。2026-10-05：`subserver`/`version` 已删（版本永远自动探测；连上后不在支持范围则断开抛错）。细节：
-  - 已在线且同 sub+host → 直接返回；并发 connecting → 等同一个 promise；
+- `connect(opts)`：参数 `{host, port, version, auth, onAuth}`。`auth` 是唯一凭据入口，凭据不进返回值。可选 `version` 指定客户端与握手协议版本，留空自动探测。细节：
+  - 地址、端口、握手子服和版本选择相同时复用在线连接。并发请求等待前一次建连完成后再判断是否可复用。
   - 顶号（`already connected|already logged` 且建连 <9s）最多重试 4 次 × 3.5s；失败**保留原连接**；
   - yggdrasil 才设 `sessionServer`；`fakeHost: sub` 过 HAProxy 子服路由；等 spawn 超时 `connectTimeoutMs`（45s）。
-- **重连**：网络断开后固定等待 1s，最多尝试 3 次；遇到踢出或需要用户处理的认证失败即结束。重试沿用掉线连接生效的地址、端口、握手子服和账户描述符，皮肤站令牌更新后供下一次尝试使用。`reconnecting` 覆盖等待与尝试，`reconnectPending` 覆盖整个断线期。主动退出或成功换服会使旧重试失效。
+- **重连**：网络断开后固定等待 1s，最多尝试 3 次。遇到踢出或需要用户处理的认证失败即结束。重试沿用地址、端口、握手子服、账户描述符和原始版本选择，自动模式重新探测。皮肤站令牌更新后供下一次尝试使用。`reconnecting` 覆盖等待与尝试，`reconnectPending` 覆盖整个断线期。主动退出或成功换服会使旧重试失效。
 - **`offline` 事件**（`b.on('end')` 里 emit）：`{sub, reason: lastError ?? '连接结束', willReconnect, at}`；`willReconnect = autoReconnect && bot===b && !stopped`。断线由上层写入当前游戏会话的结构化事件引擎。
 - `disconnect(reason)`：停重连/观察器 → `quit()` 宽限 3s（计时器故意不 unref）→ 没走掉才强断；返回 `{graceful,forced,ms}`。`authOnly()`：只认证不连接（账户 refresh 用）。
 - **事件清单**：`spawn {sub,position,gamemode}`、`offline`、`reconnect {sub}`、`death {position}`、`damage {damage,type,source,health,position}`（每次实际掉血；1.20+ 从 `damage_event`/动态注册表解析类型）、`chat {who,text}`、`selfChat {who,text}`、`system {text}`（含现代协议以 `profileless_chat` 发送的 `/say` 广播）、观察器 `playerJoin/playerLeave {who}`、`teleport`（mineflayer `forcedMove`，无距离阈值）、`pushed`（仅水平 X/Z 非自主位移；自走/自飞、纯垂直移动和已识别传送均排除；事件引擎再按 `minDistance` 过滤并用 `once` 分轮）、`fallStart/fallEnd`（`physicsTick` 高频采样；达到有效配置的 `self.fall.start.minHeight` 才成对产出；传送与安全下降会重置/结束追踪）、`pickup {item,count,data?}`（直接消费服务端 `collect` 包；一包/一掉落实体/一事件，不跨事件合并；数量优先 `pickupItemCount`）、`log`。

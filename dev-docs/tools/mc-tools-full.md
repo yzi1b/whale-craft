@@ -205,14 +205,13 @@ DSH 组装每一步的模型工具清单时，按当前会话模式过滤游戏�
 
 ### mc_connect
 
-> 行为有修改，落实后删除本行。
-
 连接到 MC 服务器。
 
 - address: **string** *required* 服务器地址（如 example.com / example.com:25566；端口默认 25565）
-- account: **string** *required* 账户 innerID（使用 mc_accounts 工具获取）
+- account: **string** 账户 innerID（使用 mc_accounts 工具获取）。省略时用本会话选定的账户或默认账户。
+- version: **string** 连接时使用的虚拟客户端版本及向服务器申明的版本，留空自动识别目标服务器版本。
 
-这是进入 Minecraft 服务器核心且唯一的入口。
+例如，设置 `version` 为 `26.4.1` 会使用对应的 Minecraft Java 协议连接。自动重连沿用指定版本，或者在自动模式下重新探测。
 
 **返回**
 

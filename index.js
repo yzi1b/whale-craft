@@ -1512,13 +1512,12 @@ export function apply(ctx, rawConfig) {
 
   registerTool({
     name: 'mc_connect',
-    description: '连接到 MC 服务器（**唯一连接入口**）。这里没有账号密码——用哪个账户由「MC设置」里维护的账户决定：\n'
-      + '先用 `mc_accounts` 看有哪些账户（或用本工具的 `account` 参数指名 innerID）。\n'
-      + '地址只填一个 `address`（host[:port]，端口默认 25565）——版本**自动探测**，不用传。\n'
-      + '连接成功后会等区块加载完成，返回 `mc_status` 的内容；连不上或版本不受支持会报错。',
+    description: 'Connect to a Minecraft server using an account configured in MC Settings (MC设置).\n'
+      + 'After connecting, wait for chunks to load and return the same fields as `mc_status`.',
     parameters: {
-      address: { type: 'string', required: true, description: '服务器地址（如 example.com / example.com:25566；端口默认 25565）' },
-      account: { type: 'string', description: '（可选）用哪个账户：innerID（mc_accounts 里能看到）；不传就用本会话选定的/默认账户' },
+      address: { type: 'string', required: true, description: 'Server address such as example.com or example.com:25566. The default port is 25565.' },
+      account: { type: 'string', description: 'Account innerID from mc_accounts. If omitted, use the account selected for this session or the default account.' },
+      version: { type: 'string', description: 'Minecraft version the virtual client uses and advertises in the handshake. Omit or leave blank to detect the target server version automatically.' },
     },
     output: text(),
     async execute(args, exec) {
@@ -1531,7 +1530,7 @@ export function apply(ctx, rawConfig) {
       const resolved = await resolveAuth(innerID)
       sess.selectedAccount = resolved.innerID
 
-      const opts = { auth: resolved.auth, host, port }
+      const opts = { auth: resolved.auth, host, port, version: args.version }
       // 登录成功后把（皮肤站的）档案信息与新令牌回写；回调只活在插件层，不进工具返回值
       // ⚠️ 回写是"顺带"的事：失败只能记日志，**绝不能**变成未处理拒绝（那会 exit(1)）
       opts.onAuth = ({ profile, session }) => {

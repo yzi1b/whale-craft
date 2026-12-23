@@ -50,7 +50,7 @@ DSH（DeepSeek Harness）原生插件：把一台无头 Minecraft 机器人（mi
 | --- | --- | --- |
 | [architecture.md](architecture.md) | 全局架构、运行时数据流、注入/唤醒/隔离/自举机制、HTTP 面 | 想理解"系统怎么转" |
 | [tool-catalog.md](tool-catalog.md) | 37 个工具逐个说明 + 通用约定 | 改/加工具时 |
-| [prompt-translation.md](prompt-translation.md) | 提示词翻译的术语表、正文范围及增量维护约定 | 翻译或更新提示词时 |
+| [prompt-translation.md](prompt-translation.md) | 提示词翻译的术语表、正文范围及增量维护约定 | 增删或修改工具描述、参数说明、用法及其他提示词时 |
 | [prompt-segment.md](../dev-docs/prompt-system/prompt-segment.md) | 内置提示词片段格式、投递契约与会话元数据 | 改提示词注入时 |
 | [src-modules.md](src-modules.md) | src/ 模块参考：导出、语义、不变式、坑（含移动包 tick_end 兼容层） | 改某个模块时 |
 | [开发备忘](memos/README.md) | agent 维护的上游问题、临时补丁和后续验收事项 | 升级宿主或依赖、检查临时补丁能否移除时 |

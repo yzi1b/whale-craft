@@ -16,7 +16,7 @@
  */
 import vec3pkg from 'vec3'
 import { offlineUuid, dashUuid } from '../config/accounts.mjs'
-import { supportedRange, isVersionSupported } from './mcversion.mjs'
+import { supportedRange, isVersionSupported, parseRelease } from './mcversion.mjs'
 import { createBeyondBot, installBeyond, requireFromMineflayer } from './protocol-stack.ts'
 import { EventEmitter } from 'node:events'
 import { writeFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, appendFileSync } from 'node:fs'
@@ -675,24 +675,23 @@ export class McBot extends EventEmitter {
    * @param {Object} opts
    * @param {string} [opts.host] / [opts.port] - 由工具层从单一 address 解析好再传进来
    * @param {Object} [opts.auth] - 上面的账户描述符（**唯一**的凭据入口）
+   * @param {string} [opts.version] - 客户端版本，留空时在连接前探测
    *
-   * 🔴 2026-10-05（用户定）：不再有 `subserver` / `version` 参数 —— 用户只输入一个 address；
-   *    握手 serverHost 由 mineflayer 默认用 host（= 用户地址）发出，DNS + Velocity 自行路由。
-   *    版本**永远自动探测**；连上后发现版本不在支持范围内 → 断开并抛错。
+   * 握手 serverHost 默认使用地址里的 host，DNS + Velocity 自行路由。
    */
   async connect (opts = {}) {
     return this.#connect({
       host: opts.host || this.cfg.host || DEFAULTS.host,
       port: Number(opts.port ?? this.cfg.port ?? DEFAULTS.port),
       sub: this.cfg.subserver || DEFAULTS.subserver || '',
+      version: (typeof opts.version === 'string' && opts.version.trim().replace(/^v(?=\d)/, '')) || false,
       auth: opts.auth ?? null,
       onAuth: opts.onAuth,
     })
   }
 
   async #connect (connection) {
-    const { host, port, sub, auth, onAuth } = connection
-    const version = false                 // 永远自动探测（用户 2026-10-05：不再由调用方传）
+    const { host, port, sub, version, auth, onAuth } = connection
 
     if (!host) {
       throw new Error('缺少服务器地址：需要 host（通过 mc_connect 的 host 参数或 MC_HOST 环境变量提供）')
@@ -701,9 +700,14 @@ export class McBot extends EventEmitter {
       throw new Error('缺少登录账户：先用 mc_accounts{action:"use", innerID:"..."} 选一个账户，'
         + '或在 mc_connect 里用 account 参数指名（账户在「MC设置」里维护）')
     }
+    if (version && (!parseRelease(version) || isVersionSupported(version) === false)) {
+      throw new Error(`指定的连接版本 ${version} 不在插件支持范围内（可连的版本见 mc_capabilities）`)
+    }
 
-    if (this.online && this.sub === sub && this._connectionProfile?.host === host && this._connectionProfile.port === port) return this.bot
-    if (this.connecting) { await this.connecting.catch(() => {}); if (this.online) return this.bot }
+    while (this.connecting) await this.connecting.catch(() => {})
+    const current = this._connectionProfile
+    if (this.online && this.sub === sub && current?.host === host && current.port === port &&
+        (current.requestedVersion ?? false) === version) return this.bot
     this.stopped = false
 
     const attemptOnce = async (attempt) => {
@@ -892,7 +896,9 @@ export class McBot extends EventEmitter {
       if (previous && previous !== b) { try { previous.quit() } catch {} }
       this.sub = sub
       // 公开状态只描述实际接管的连接，凭据留在该 bot 的 end 回调中。
-      this._connectionProfile = { host, port, version: b.version, authMode: auth.mode, account: auth.label ?? auth.name ?? null }
+      this._connectionProfile = {
+        host, port, version: b.version, requestedVersion: version, authMode: auth.mode, account: auth.label ?? auth.name ?? null,
+      }
       this.connectedAt = Date.now()
       this.stats.connects++
       this.autoReconnect = true
