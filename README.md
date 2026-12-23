@@ -1,6 +1,12 @@
+<div align="center">
+
 # Whale Craft / 鲸鱼工艺
 
 **[English ↓](#english)** · 中文 · [![CI](https://github.com/yzi1b/whale-craft/actions/workflows/ci.yml/badge.svg)](https://github.com/yzi1b/whale-craft/actions/workflows/ci.yml)
+
+<img src="docs/icon.png" alt="A very beautiful icon of this project." style="max-height:128px">
+
+</div>
 
 **让 DSH 玩 MC** —— 一个 DSH（DeepSeek Harness）原生插件
 把一台无头 Minecraft 机器人（mineflayer）跑在 DSH 进程里，让它进入到MC服务器中，通过工具调用与世界和玩家交互，完成创造、生存任务。
