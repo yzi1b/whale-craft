@@ -170,7 +170,7 @@ GitHub 发布使用普通 Release 并设为 Latest，以显示在仓库首页；
   模型有视觉时直接把图给它看，也可以用 `dist` 参数把它存成文件。
   🔴 抓取**只能访问公网地址**（内网 / 本机 / 本机服务地址一律拒），图片同样；**不支持代理**（宿主有代理配置时也走直连）。
 - 用户文档与工具描述以中文为主；内置提示词片段使用英文。
-- **能连的 MC 版本取决于依赖里的 `mineflayer`**；想连官方还没支持的新版本，可以自行替换 profile 里的那一份。
+- 游戏协议栈随插件安装。[mineflayer-beyond](https://github.com/whale-craft-dev/mineflayer-beyond) 在 Mineflayer 4.39.1 基础上增加 Minecraft Java 26.2、26.3、26.4 和 26.4.1 支持。用 `mc_capabilities` 查看当前安装支持的版本。
 
 ## AI 使用
 
@@ -370,8 +370,7 @@ The release workflow and local publishing script check first, then use `npm publ
   The plugin fetches these directly in one request. Images support png / jpeg / gif / webp only; models with vision can receive the image directly, and `dist` can save it to a file.
   Fetching is limited to public addresses: private-network and local addresses are rejected, including for images. Proxies are not supported; requests connect directly even if the host has a proxy configured.
 - User documentation and tool descriptions are mainly in Chinese; built-in prompt segments use English.
-- **Which MC versions you can connect to depends on the bundled `mineflayer`**; to connect to a version
-  the official one doesn't support yet, replace that copy in the profile.
+- The plugin installs its Minecraft protocol stack. [mineflayer-beyond](https://github.com/whale-craft-dev/mineflayer-beyond) adds support for Minecraft Java 26.2, 26.3, 26.4 and 26.4.1 to Mineflayer 4.39.1. Use `mc_capabilities` to check the installed version range.
 
 ## AI usage
 

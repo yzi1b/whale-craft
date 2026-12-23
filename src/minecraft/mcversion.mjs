@@ -6,7 +6,7 @@
  * 要支持快照版、新 26.1 版本规则。"
  *
  * 判定口径（用户 2026-10-05 拍板）：
- *   · **范围 = mineflayer `lib/version.js` 的 testedVersions 的上下界**（oldest..latest），
+ *   · **范围 = mineflayer-beyond 初始化后报告的 testedVersions 上下界**（oldest..latest），
  *     中间版本按**数值**比较（不是精确查清单）——`1.21.7` 这类"清单外但在区间内"的版本
  *     判为**支持**（协议数据通常更全，能连；属于未验证）。
  *   · **快照版一律不支持**（返回 false）。上游只认精确版本清单，快照的协议号基本对不上，
@@ -22,15 +22,10 @@
  *   旧式预发布 `1.21.4-pre1` / `1.21.2-rc1`。
  *
  * 纯函数在前、读环境在后：调用方（含 selfcheck）可以只拿 `isVersionSupported(v, range)`
- * 传显式区间来测，不依赖本机 mineflayer。**不连服、不产生副作用。**
+ * 传显式区间可跳过协议栈初始化。版本判断不连服。
  * ============================================================================
  */
-import { createRequire } from 'node:module'
-
-/** 从 mineflayer **自己的**依赖树里解析（与 core.mjs / ping.mjs 同款锚点） */
-const requireFromMineflayer = (() => {
-  try { return createRequire(createRequire(import.meta.url).resolve('mineflayer')) } catch { return createRequire(import.meta.url) }
-})()
+import { installBeyond } from './protocol-stack.ts'
 
 /* ─────────────────────────── 纯函数（好测） ─────────────────────────── */
 
@@ -100,17 +95,14 @@ export function isVersionSupported (version, range = supportedRange()) {
 let _rangeCache
 
 /**
- * 受支持的版本区间：mineflayer `testedVersions` 的上下界。
- * @returns {{oldest:string, latest:string, tested:string[]}|null} 读不到 mineflayer 时 null
+ * 受支持的版本区间。兼容层初始化失败时返回 null。
+ * @returns {{oldest:string, latest:string, tested:string[]}|null}
  */
 export function supportedRange () {
   if (_rangeCache !== undefined) return _rangeCache
   try {
-    const v = requireFromMineflayer('./lib/version.js')
-    const tested = Array.isArray(v?.testedVersions) ? [...v.testedVersions] : []
-    const oldest = v?.oldestSupportedVersion ?? tested[0] ?? null
-    const latest = v?.latestSupportedVersion ?? tested[tested.length - 1] ?? null
-    _rangeCache = (oldest && latest) ? { oldest, latest, tested } : null
-  } catch { _rangeCache = null }
+    const { oldestSupportedVersion, latestSupportedVersion, testedVersions } = installBeyond()
+    _rangeCache = { oldest: oldestSupportedVersion, latest: latestSupportedVersion, tested: [...testedVersions] }
+  } catch { return null }
   return _rangeCache
 }

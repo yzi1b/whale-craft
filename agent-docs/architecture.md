@@ -70,7 +70,7 @@ DSH host 进程
 - `connect({host, port, auth, onAuth})`：`auth` 是唯一凭据入口（`{mode:'offline'|'yggdrasil',...}`，绝不出现在返回值）；**版本永远自动探测**，版本不受支持则**建连期间快速失败 + 明确错误**（`src/minecraft/mcversion.mjs`；`error`/`end` 快速失败，不干等超时）；**顶号**（"already connected"且建连 <9s）最多重试 4 次；失败**保留原连接**。（2026-10-05：`subserver`/`version` 参数已删）
 - 自动重连：只对网络断开执行，固定等待 1s、最多 3 次；被踢/认证失败直接结束游戏会话。`offline` payload 为 `{sub, reason, willReconnect, at}`。
 - 事件：`spawn / offline / reconnect / death / damage / chat / system` + 观察器 `playerJoin / playerLeave / teleport / pushed / pickup`。`pushed` 由配置的 `minDistance` 过滤，并以不可精简的 `once` 修饰按静默窗口分轮；`pickup.items` 按同名物品合并为 `名称*数量`。`chat` 的识别覆盖 signed（`player_chat` 包）、unsigned、**以及被服务端塞进 system 位置的玩家聊天**（`#playerChatFrom` 兜底正则 `/^\s*<who>\s*text$/`）。
-- **按键上报层已移除（2026-10-02）**：原先为 26.2 加的 `player_input` 兼容层（含"先查后发"护栏）整体撤掉——上游还连不了 26.2（mineflayer 4.39.0 只到 26.1；minecraft-data 3.117.0 只有元数据、无数据目录）。将来重建的注意事项见 [history.md](history.md)（D1 / F10）。
+- `protocol-stack.ts` 接入 mineflayer-beyond 及其数据包，先注册 26.2–26.4.1 协议，再由同一份 Mineflayer 创建机器人。移动和按键包由锁定的 Mineflayer 发送，旧 `tick_end` 补发层已移除。
 - 不变量：所有可能永不 settle 的 await 经 `#t()`（`withTimeout`+`raceAbort` 包裹）——超时/中断会松掉全部控制位；`placeBlock`/`breakBlock` **必须复验 `blockAt` 才报成功**（报假成功是历史教训）。
 
 ## 5. 事件 → 唤醒链路（"该不该醒" vs "发生过什么"）

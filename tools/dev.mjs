@@ -207,9 +207,9 @@ function seedDevHome () {
   if (copied.length) console.log(`首次初始化调试 home：从 ${PROD_HOME} 拷了 ${copied.join('、')}（副本，改不到生产）`)
 }
 
-/** 插件依赖没装的话先装（link 安装要靠仓库自己的 node_modules 解析 mineflayer）。 */
+/** link 安装使用仓库自己的游戏依赖，分支切换后也需要检查兼容包。 */
 function ensureRepoDeps () {
-  if (existsSync(join(PKG, 'node_modules', 'mineflayer'))) return
+  if (existsSync(join(PKG, 'node_modules', '@whale-craft', 'mineflayer-beyond'))) return
   console.log('仓库还没装依赖，先跑 npm install …')
   const r = spawnSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: PKG, stdio: 'inherit', shell: true })
   if (r.status !== 0) process.exit(r.status ?? 1)

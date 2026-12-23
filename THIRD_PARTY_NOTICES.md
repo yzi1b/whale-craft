@@ -7,7 +7,9 @@ whale_craft 自身以 **MIT** 发布（见 `LICENSE`）。它**不打包**任何
 
 | 组件 | 许可 | 说明 |
 | --- | --- | --- |
-| [`mineflayer`](https://github.com/PrismarineJS/mineflayer) | MIT | 无头 Minecraft 机器人 API。**由部署方安装**（见 README「关于 mineflayer」） |
+| [`mineflayer`](https://github.com/PrismarineJS/mineflayer) | MIT | 无头 Minecraft 机器人 API |
+| [`@whale-craft/mineflayer-beyond`](https://github.com/whale-craft-dev/mineflayer-beyond) | MIT | 新版 Minecraft Java 的运行时协议与游戏兼容层 |
+| [`@whale-craft/mc-data-beyond`](https://github.com/whale-craft-dev/mc-data-beyond) | MIT | 兼容层依赖的协议与静态数据包 |
 | [`minecraft-protocol`](https://github.com/PrismarineJS/node-minecraft-protocol) | MIT | 协议层（mineflayer 的依赖） |
 | [`minecraft-data`](https://github.com/PrismarineJS/minecraft-data) | MIT | 方块/实体/协议数据（mineflayer 的依赖） |
 | `prismarine-*`（block / chunk / entity / item / physics / registry / windows / world 等） | MIT | mineflayer 的一组依赖 |

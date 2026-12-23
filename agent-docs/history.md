@@ -132,5 +132,5 @@
 - online 分享模式的 `base` 不做连通性自检（填错只有用户能发现）。
 - `mc_move/mc_act/mc_build` 官方定性"不成熟"（版本硬提示词里让 AI 优先 `mc_command`）。
 - 工具描述与文档目前中文。
-- 能连的 MC 版本取决于依赖里的 mineflayer（想连新版本可自行替换）。
+- 能连的 MC 版本由绑定的 Mineflayer 和 Beyond 数据包决定，升级时同步检查整套协议栈。
 - 上游问题与临时补丁的跟进见[开发备忘](memos/README.md)。

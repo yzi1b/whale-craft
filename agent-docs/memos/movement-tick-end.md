@@ -1,6 +1,8 @@
 
 # 移动包 tick_end 兼容层
 
+接入 mineflayer-beyond 后，绑定的 Mineflayer 4.39.1 已按协议发送 `tick_end`。whale_craft 的补发层已移除。`selfcheck.mjs` 通过回环连接确认能收到上游的 tick 结束包，并校验四个扩充版本的协议特性。以下为旧实现与验收记录。
+
 上游分析：https://github.com/PrismarineJS/mineflayer/issues/4189
 
 Paper 26.3 限制每个 tick 接收的移动包数，收到 `client_tick_end` 后才重置计数。mineflayer 当时缺少这个包，连服后很快会被以 `Invalid move player packet received` 踢出。

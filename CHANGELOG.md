@@ -5,6 +5,11 @@
 > 这里只写**用户**看得到的版本变化（现象 / 用户能懂的根因 / 用户影响）。
 > 完整技术档案（根因代码、上游源码行号、自检断言、踩坑记录）在 [`agent-docs/history.md`](agent-docs/history.md)，不进本文件。
 
+## [未发布]
+
+- 【新增】接入 mineflayer-beyond 和 mc-data-beyond，增加 Minecraft Java 26.2、26.3、26.4 和 26.4.1 支持。移动 tick 结束包现在由 Mineflayer 发送。
+- 【修复】游戏协议栈依赖（mineflayer-beyond / mc-data-beyond）升级到 0.1.1，修复其包清单带 UTF-8 BOM 导致 DSH 启动时拒绝加载插件的问题。
+
 ## [0.2.0-beta.4] - 2026-12-02
 
 > 要求 DSH **0.2.2-rc.1 及以上**与 Node.js **24.9.0 及以上**。低版本不再兼容，仅保留部分用户数据迁移。

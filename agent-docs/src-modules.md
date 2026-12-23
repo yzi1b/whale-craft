@@ -7,7 +7,7 @@
 
 ## 1. `src/minecraft/core.mjs` —— McBot（mineflayer 封装，不依赖 DSH 服务）
 
-**导出**：`McBot`（default 也是它）、`Vec3`、`DEFAULTS`、`TIMEOUTS`、`DEFAULT_COMMAND_WHITELIST`、`withTimeout`、`raceAbort`、`lossless`、`glyphOf`、`logLine`、`libraryInfo`、`sessionFlags`、`takeAuthJoinError`、`wrapYggdrasilServer`、`friendlyAuthError`、`wrapMovementTickEnd`。
+**导出**：`McBot`（default 也是它）、`Vec3`、`DEFAULTS`、`TIMEOUTS`、`DEFAULT_COMMAND_WHITELIST`、`withTimeout`、`raceAbort`、`lossless`、`glyphOf`、`logLine`、`libraryInfo`、`sessionFlags`、`takeAuthJoinError`、`wrapYggdrasilServer`、`friendlyAuthError`。
 
 ### 工具函数
 
@@ -33,8 +33,7 @@
 - **事件清单**：`spawn {sub,position,gamemode}`、`offline`、`reconnect {sub}`、`death {position}`、`damage {damage,type,source,health,position}`（每次实际掉血；1.20+ 从 `damage_event`/动态注册表解析类型）、`chat {who,text}`、`selfChat {who,text}`、`system {text}`（含现代协议以 `profileless_chat` 发送的 `/say` 广播）、观察器 `playerJoin/playerLeave {who}`、`teleport`（mineflayer `forcedMove`，无距离阈值）、`pushed`（仅水平 X/Z 非自主位移；自走/自飞、纯垂直移动和已识别传送均排除；事件引擎再按 `minDistance` 过滤并用 `once` 分轮）、`fallStart/fallEnd`（`physicsTick` 高频采样；达到有效配置的 `self.fall.start.minHeight` 才成对产出；传送与安全下降会重置/结束追踪）、`pickup {item,count,data?}`（直接消费服务端 `collect` 包；一包/一掉落实体/一事件，不跨事件合并；数量优先 `pickupItemCount`）、`log`。
   - ⚠️ **core 没有 `heartbeat` 事件** —— 心跳是看门狗配置项，靠 `stats.lastEventAt` 判。
 - **聊天识别**（`wireChatEvents`/`#playerChatFrom`）：`position==='chat'` 先缓存渲染文本，再由原始 `player_chat` 归为玩家聊天、`profileless_chat` 归为 `/say` 等系统广播，避免重复或漏报；`game_info` 必 system；其余先试玩家聊天判据（`chat.type.text` / `chat.type.team.*` / `commands.message.display.incoming` / 兜底渲染形状正则 `<who> text`）——覆盖"被服务端塞进 system 位置的玩家聊天"。
-- **移动包兼容层**由 `wrapMovementTickEnd(bot)` 在每次 `createBot` 后装到新 client。协议护栏、回归及移除条件见[移动包 tick_end 兼容层](memos/movement-tick-end.md)。
-- **按键上报兼容层（`player_input`，为 26.2 加的）已于 2026-10-02 整体移除**：上游还连不了 26.2（mineflayer 4.39.0 的 testedVersions 只到 26.1；minecraft-data 3.117.0 只有元数据、无数据目录），半吊子支持先撤。将来重建**必须**沿用"先查后发"护栏——教训见 [history.md](history.md)（protodef 对未知包名不报错，写出 `02 00 00` 会被服务端当 `accept_teleportation` → 秒踢）。
+- 移动包、`tick_end` 和 `player_input` 由绑定的 Mineflayer 负责。旧补发层及历史回归见[移动包 tick_end 备忘](memos/movement-tick-end.md)。
 - **动作方法**（全部经 `#t()` 超时包装，超时/中断自动松 7 个控制位）：`walkTo`（arrive 1.6、|dy|≤1.5、一直按 forward、1.2s 无进展跳）、`flyTo`（仅创造，finally 必 `stopFlying` 恢复重力）、`dig`（自动换收割工具；返回 requested/succeeded/failed + 逐项结果）、`placeBlock`（判据链：选块→缺货自动给→距离>5.5 直接抛"够不着"→目标必须 `canPlaceInto`（boundingBox 'empty'，水/岩浆/草花可放）→ 找 6 邻域参照→**复验 `blockAt` 才报 placed**）、`breakBlock`（复验 `now!==name` 才报 broken）、`build`（只累计 `placed:true`）、`giveItem`（协议级 `creative.setInventorySlot`）、`clearInventory`、`useBlock`、`attack`、`tossItem`、`runSequence`（≤64 步；识别 arrived/placed/broken/failed 的语义失败，见工具表）、`command`（必须 `/` 开头，带 allow 回调）、`chatSay`。物品统一经 `itemView()` 输出 `{name,count,slot?}`。
 - **观察**：`scan` / `heightmap`（R≤96）/ `mapImage`（RGBA，白框标自己）/ `entities` / `inventory`（held/items 为结构化物品）/ `waitForChunks`（默认 20s；`blockAt` 脚下出现即算到）/ `status()`（含 ghost 特判）/ `connectionView()`（只出 host/port/**version**，不带账号）/ `context({survival})`（游戏上下文；装备为结构化物品）/ `players()`（tab 名/档案名/uuid）/ `heightGrid·heightImage·heightGlyphs`（mc_height 高度/地势图；`surfaceY` 单列地表 Y）。
 - **错误纪律**：`#reportError` 是唯一错误上报口 —— 记 lastError+日志，**仅在有 listener 时才 emit('error')**（EventEmitter 无监听者 emit('error') 会 throw，曾把整个 DSH 带走）。
@@ -133,7 +132,7 @@
 
 ## 12. `src/minecraft/ping.mjs` —— STATUS ping
 
-- 协议栈锚点：`requireFromMineflayer` 从 mineflayer 自己的依赖树 `require('minecraft-protocol')`（与 mc_connect 同栈同版本表）。
+- 协议栈由 `protocol-stack.ts` 解析。首次 STATUS 查询前初始化 Beyond，从和 `mc_connect` 相同的 Mineflayer 实例读取协议与版本表。
 - `parseAddress`（默认 25565；认 `host`、`host:port`、`[::1]:25565`；裸 IPv6 抛错）；`formatAddress`（**逆操作**：IPv6 加方括号、默认端口省略）；`flattenMotd`（拍平 + 去 `§` 色码）；`friendlyNetError`（ECONNREFUSED/ETIMEDOUT/ENOTFOUND/… → 人话；`unsupported protocol` → 建议手填 version）。
 - `statusPing({host, port, timeoutMs, fakeHost, version})`：**永不抛异常**（P0 教训：一切 reject/超时收敛成 `{ok:false, error, hint}`）。流程：不用上游 `mc.ping`（不暴露 client、超时 120s），用 `minecraft-protocol` 原语自建：握手（nextState=1）→ STATUS → `ping_start` → 收 `server_info` → 写 `ping` 量往返延迟 → 无论成败 `client.end()+socket.destroy()` 防挂 socket。硬超时夹 [1s,30s] 默认 5s；成功返回 `{ok:true, elapsedMs, handshakeMs, statusMs, latencyMs, version, protocol, players{online,max,sample≤12}, motd, motdRaw, hasFavicon}`。
 
@@ -151,12 +150,17 @@
 
 ## 13d. `src/minecraft/mcversion.mjs` —— MC 版本「在不在支持范围内」判定（2026-10-05）
 
-- **口径**（用户 2026-10-05 拍板）：范围 = mineflayer `lib/version.js` 的 `testedVersions` **上下界**，中间版本按**数值**比；**快照一律不支持**；判不了返回 `null`（按支持处理）。不连服、无副作用。
-- `supportedRange()`：`{oldest, latest, tested[]}`（记忆化；读不到 mineflayer → null）。与 `core.mjs::libraryInfo` **同源**。
+- **口径**（用户 2026-10-05 拍板）：范围 = Beyond 初始化后的 `testedVersions` **上下界**，中间版本按**数值**比；**快照一律不支持**；判不了返回 `null`（按支持处理）。
+- `supportedRange()`：`{oldest, latest, tested[]}`（初始化成功后记忆化；初始化失败返回 null）。与 `core.mjs::libraryInfo` **同源**。
 - `isVersionSupported(version, range?)`：`true`/`false`/`null`。纯函数，`range` 可显式传（selfcheck 不依赖本机 mineflayer）。
 - `parseRelease`（`[maj,min,patch]`，缺段补 0）/`compareVersions`/`classifyVersion`（`release|snapshot|unknown`）/`isSnapshotVersion`。
 - **两套规则都认**：经典 `1.21.11` 与**新 26.x 规则** `26.1`（26>1，序关系天然成立）；快照含老式 `25w46a`、新式 `26.3-snapshot-10`/`26.3-pre-2`、旧式 `1.21.4-pre1`。
 - 调用点：`index.js::probeLan`（局域网行加 `supported` 给前端）、`core.mjs::libraryInfo`（复用区间）。
+
+## 13e. `src/minecraft/protocol-stack.ts` —— Mineflayer 与 Beyond 的解析入口
+
+- `installBeyond()` 按需注册 mc-data-beyond 数据并核验实际解析到的依赖版本，`createBeyondBot()` 使用同一套栈创建机器人。
+- `requireFromMineflayer()` 锚在 Beyond 实际解析到的 Mineflayer 上，保证 STATUS、物品和版本数据用到已被 Beyond 安装的模块实例。
 
 ## 13. `src/config/wsconfig.mjs` —— 按工作区的配置
 

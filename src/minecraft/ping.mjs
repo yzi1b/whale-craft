@@ -22,12 +22,7 @@
  *    不能让一个 ECONNREFUSED 变成宿主眼里的未处理错误（2026-09-18 那次 P0 的教训）。
  * ============================================================================
  */
-import { createRequire } from 'node:module'
-
-/** 从 mineflayer **自己的**依赖树里解析（和 core.mjs 同款锚点，保证是同一份协议栈） */
-const requireFromMineflayer = (() => {
-  try { return createRequire(createRequire(import.meta.url).resolve('mineflayer')) } catch { return createRequire(import.meta.url) }
-})()
+import { installBeyond, requireFromMineflayer } from './protocol-stack.ts'
 
 /** 常见网络错误 → 一句人话（给 LLM 省一轮猜测；认不出就原样回） */
 export function friendlyNetError (e) {
@@ -113,10 +108,10 @@ export async function statusPing ({ host, port = 25565, timeoutMs = 5000, fakeHo
 
   let mc
   try {
+    installBeyond()
     mc = requireFromMineflayer('minecraft-protocol')
   } catch (e) {
-    // 没解析到协议栈时的唯一姿势：说清为什么，别假装是网络问题
-    return { ...out, ok: false, error: `解析不到 minecraft-protocol：${e?.message ?? e}`, hint: '插件依赖树不完整（mineflayer 那棵树里应该有它）；这是环境问题，不是服务器问题' }
+    return { ...out, ok: false, error: `Minecraft 协议栈初始化失败：${e?.message ?? e}`, hint: '请检查 whale_craft 的游戏依赖是否安装完整并符合版本要求' }
   }
   if (typeof mc?.ping !== 'function') {
     return { ...out, ok: false, error: 'minecraft-protocol 没有 ping()（版本太老？）', hint: '环境问题，不是服务器问题' }

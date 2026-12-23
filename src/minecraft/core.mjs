@@ -7,21 +7,18 @@
  *   1. plugins/whale_craft/index.js（DSH 宿主插件，机器人跑在 DSH 进程里）
  *   2. whale_craft/standalone.mjs（脱离 DSH 单独跑，调试用）
  *
- * 依赖：`mineflayer` —— **装哪一份由部署方决定**（官方 npm 版，或本机 link 进来的打过补丁的树）。
- *   🔴 插件不指定版本、不打包、不打补丁（2026-09-16 用户决策）：所以这里只写裸包名，
- *      谁想连新版本就把自己那份 link 成 `mineflayer`（见 .agent-docs/mc-agent-opensource-plan）。
+ * 协议栈由 protocol-stack.ts 统一解析。连接前由 mineflayer-beyond 注册新增版本。
  * 关键坑（详见 .agent-docs/mc-bridge-agent-tools-2026-09-14.md）：
  *   - auth 传函数时必须自己 options.connect(client)
  *   - spawn 早于区块下发，读世界前要 waitForChunks
  *   - 给 mineflayer 传坐标一律用真 Vec3
  *   - 走路必须"一直按住"前进键
  */
-import mineflayer from 'mineflayer'
 import vec3pkg from 'vec3'
 import { offlineUuid, dashUuid } from '../config/accounts.mjs'
 import { supportedRange, isVersionSupported } from './mcversion.mjs'
+import { createBeyondBot, installBeyond, requireFromMineflayer } from './protocol-stack.ts'
 import { EventEmitter } from 'node:events'
-import { createRequire } from 'node:module'
 import { writeFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, appendFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -31,52 +28,6 @@ import { FallTracker } from './fall-tracker.ts'
 const Vec3 = vec3pkg.Vec3 ?? vec3pkg
 const DEFAULT_LOCK_DIR = fileURLToPath(new URL('..', import.meta.url))
 const CLIMBABLE_BLOCKS = new Set(['ladder', 'vine', 'weeping_vines', 'weeping_vines_plant', 'twisting_vines', 'twisting_vines_plant', 'scaffolding'])
-
-/**
- * 从 mineflayer **自己的**依赖树里解析包（同一份 node_modules）。
- * 用途：创造模式取物要 new 一个 prismarine-item 的 Item 实例塞进槽位。
- * ⚠️ 用"解析到的 mineflayer 实际路径"当锚点，**不写死目录** —— 这样插件装在哪儿都成立。
- */
-const requireFromMineflayer = (() => {
-  try { return createRequire(createRequire(import.meta.url).resolve('mineflayer')) } catch { return createRequire(import.meta.url) }
-})()
-
-/**
- * mineflayer #4189：26.3 服务端收到 tick_end 才复位移动包计数。
- * 每个移动包后补一个；不加定时器，不改变重连/停止生命周期。
- * 自动探测会异步更新 client.version，故在发包时按实际版本查表并缓存。
- * 未知包名在 protodef 中可能静默编码成 id=0，不能只依靠 try/catch。
- */
-export function wrapMovementTickEnd (bot) {
-  const client = bot._client
-  const origWrite = client.write.bind(client)
-  let checkedVersion
-  let supported = false
-  client.write = (name, packet) => {
-    const result = origWrite(name, packet)
-    if (name === 'position' || name === 'position_look' || name === 'look' || name === 'flying') {
-      const version = client.version
-      if (version !== checkedVersion) {
-        checkedVersion = version
-        supported = false
-        try {
-          const mcData = requireFromMineflayer('minecraft-data')
-          // 直接按名称查 1.21.2 在部分数据版本中会回落到 1.21（767）；按元数据协议号解析。
-          const protocol = mcData.versions.pc.find(v => v.minecraftVersion === version)?.version
-          const data = mcData(protocol ?? version)
-          const minimum = mcData.versions.pc.find(v => v.minecraftVersion === '1.21.2')?.version
-          const mappings = data?.protocol?.play?.toServer?.types?.packet?.[1]?.[0]?.type?.[1]?.mappings
-          supported = Number.isInteger(minimum) && data?.version?.version >= minimum &&
-            Object.values(mappings ?? {}).includes('tick_end')
-        } catch { /* 无协议数据时不发未知包 */ }
-      }
-      if (supported) {
-        try { origWrite('tick_end', {}) } catch { /* 兼容不完整的协议实现 */ }
-      }
-    }
-    return result
-  }
-}
 
 /* ─────────── 「Yggdrasil 会话 join」的兼容补丁（用户 2026-09-17：它把整个 DSH 搞崩过）───────────
  * 事故链（真机实测栈）：
@@ -775,7 +726,7 @@ export class McBot extends EventEmitter {
       const uuid = dashUuid(profile.id) ?? profile.id
       const previous = this.bot
 
-      const b = mineflayer.createBot({
+      const b = createBeyondBot({
         host,
         port,
         username: profile.name,
@@ -814,7 +765,6 @@ export class McBot extends EventEmitter {
           }
         },
       })
-      wrapMovementTickEnd(b)
       b._createdAt = Date.now()
       let lastHealth = null
       let pendingDamage = null
@@ -1194,18 +1144,6 @@ export class McBot extends EventEmitter {
     }
     return session
   }
-
-  /* ───────────── 按键上报兼容层（player_input）——已整体移除（2026-10-02 用户决策） ─────────────
-   * 它原本为 26.2 而加（20Hz 上报按键位，mineflayer 不发）。移除原因：上游还连不了 26.2——
-   * mineflayer 4.39.0 的 testedVersions 只到 26.1；minecraft-data 3.117.0 只收了 26.2 的
-   * **元数据**、没有数据目录（`minecraft-data('26.2')` 为 null）。半吊子支持先撤，等上游真支持
-   * 26.2 再重建。
-   *
-   * 将来重建**必须**沿用"先查后发"：protodef 对未知包名**不报错**，写出「id=0x00 + 空 body」
-   * （实测字节 `02 00 00`），服务端会把 id 0x00 当成自己的 `accept_teleportation` 去读
-   * teleportId —— 没有字节 ⇒ DecoderException ⇒ 秒踢（2026-09-19 只报 1.21.1 掉线的根因；
-   * 现象极迷惑：进服完全成功、1 秒后掉线，错误却指向"确认传送"，详见 CHANGELOG 0.1.7）。
-   * ─────────────────────────────────────────────────────────────────────────────────────── */
 
   /* ───────────── 单实例锁（按实例分文件：同进程多会话不能共用一把锁） ───────────── */
 
@@ -2397,21 +2335,21 @@ export class McBot extends EventEmitter {
 
 /**
  * 边界信息：这个插件"能连哪些 MC 版本"、用的 mineflayer 是哪一版。
- * 数据源是 mineflayer 的模块级常量 `lib/version.js`（`testedVersions` 决定上界拒绝）。
- * 给 `mc_capabilities` 工具用；**不连服、不产生副作用**。
+ * 数据源是 mineflayer-beyond 初始化后报告的版本和实际数据表。查询不连服。
  */
 export function libraryInfo () {
   const out = { mineflayer: null, testedVersions: [], oldest: null, latest: null, dataVersions: null, error: null, yggdrasilCompat: yggCompat }
-  try { out.mineflayer = requireFromMineflayer('./package.json')?.version ?? null } catch (e) { out.error = String(e?.message ?? e) }
-  // 支持版本区间与 `mcversion.mjs` **同源**（testedVersions 的上下界）——别再各读一份。
+  try { out.mineflayer = installBeyond().mineflayer } catch (e) {
+    out.error = String(e?.message ?? e)
+    return out
+  }
   const range = supportedRange()
   if (range) { out.testedVersions = range.tested; out.oldest = range.oldest; out.latest = range.latest }
-  else if (!out.error) out.error = '读不到 mineflayer 的版本表（lib/version.js）'
   try {
     const mcd = requireFromMineflayer('minecraft-data')
     const pc = mcd?.versions?.pc ?? []
     const releases = pc.map((x) => x?.minecraftVersion).filter((x) => typeof x === 'string' && /^\d+\.\d+(\.\d+)?$/.test(x))
-    out.dataVersions = { total: pc.length, releaseCount: releases.length, newest: releases.slice(-6) }
+    out.dataVersions = { total: pc.length, releaseCount: releases.length, newest: releases.slice(0, 6) }
   } catch { /* minecraft-data 拿不到就算了 */ }
   return out
 }

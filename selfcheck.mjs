@@ -346,8 +346,7 @@ console.log('\n--- 看门狗 v2 ---')
     // #13：真实协议握手后掐断 socket，首次重连也掐断，再验证下一次能进服。
     {
       const { once } = await import('node:events')
-      const { createRequire } = await import('node:module')
-      const requireMc = createRequire(createRequire(import.meta.url).resolve('mineflayer'))
+      const { requireFromMineflayer: requireMc } = await import('./src/minecraft/protocol-stack.ts')
       const version = '1.21.4'
       const { loginPacket } = requireMc('minecraft-data')(version)
       const host = '127.0.0.1'
@@ -374,6 +373,7 @@ console.log('\n--- 看门狗 v2 ---')
         const original = await bot.connect(opts)
         assert.equal(await bot.connect(opts), original)
         assert.deepEqual(bot.connectionView(), { host, port, version })
+        await withTimeout(once(joins[0], 'tick_end'), 1000, 'Mineflayer 原生 tick_end')
 
         const disconnected = new Promise((resolve) => bot.once('offline', resolve))
         // 重试期间的 socket 错误属于预期事件，继续等待后续重连。
@@ -942,10 +942,9 @@ console.log('\n--- 聊天识别（未签名 system_chat 也要算玩家说话）
   console.log(`  ${afterTeleport.length === 0 ? '✅' : '❌'} 传送重置坠落追踪，不把向下传送误报为坠落`)
 
   chats.length = 0
-  const { createRequire } = await import('node:module')
   const { WatchdogEngine } = await import('./src/session/watchdog-engine.ts')
   const { cloneWatchdogDefaults } = await import('./src/session/watchdog-catalog.ts')
-  const req = createRequire(createRequire(import.meta.url).resolve('mineflayer'))
+  const { requireFromMineflayer: req } = await import('./src/minecraft/protocol-stack.ts')
   const ChatMessage = req('prismarine-chat')('1.21.9')
   const config = cloneWatchdogDefaults()
   config['message.system'].modifiers['playerConnection.player'].players = ['tester']
@@ -2508,83 +2507,13 @@ console.log('\n--- 认证请求 URL（真机 bug 回归）---')
     console.log(`  ${/Yggdrasil Connect/.test(coreSrc) && /缺 agent 直接回 \*\*400\*\*/.test(coreSrc) ? '✅' : '❌'} 代码里留了这条事故的说明（免得后人又把 agent 删掉）`)
   }
 
-  // ── 移动包 tick_end workaround（mineflayer #4189；测试真实包装函数）──
-  {
-    const { wrapMovementTickEnd } = await import('./src/minecraft/core.mjs')
-    const assert = (await import('node:assert/strict')).default
-    const { createRequire } = await import('node:module')
-    const requireMc = createRequire(createRequire(import.meta.url).resolve('mineflayer'))
-    const mcData = requireMc('minecraft-data')
-    const movement = ['position', 'position_look', 'look', 'flying']
-    const makeClient = version => ({
-      version, calls: [],
-      write (name, packet) { this.calls.push([name, packet]); return 42 },
-    })
-    for (const version of ['1.21.2', '1.21.3', '1.21.4', '26.1']) {
-      const client = makeClient(version)
-      wrapMovementTickEnd({ _client: client })
-      for (const name of movement) {
-        client.calls.length = 0
-        const packet = { onGround: true }
-        assert.equal(client.write(name, packet), 42)
-        assert.deepEqual(client.calls, [[name, packet], ['tick_end', {}]])
-        assert.equal(client.calls[0][1], packet)
-      }
-      client.calls.length = 0
-      client.write('keep_alive', {})
-      client.write('tick_end', {})
-      assert.deepEqual(client.calls.map(([name]) => name), ['keep_alive', 'tick_end'])
-      // 真正的 minecraft-protocol 序列化器也要认此包，不能只测调用记录。
-      const protocol = mcData.versions.pc.find(v => v.minecraftVersion === version).version
-      const resolved = mcData(protocol).version.minecraftVersion
-      const serializer = requireMc('minecraft-protocol').createSerializer({ state: 'play', isServer: false, version: resolved })
-      assert.ok(serializer.createPacketBuffer({ name: 'tick_end', params: {} }).length > 0)
-    }
-    console.log('  ✅ tick_end：1.21.2 边界及 26.x 四类移动包逐包追加、顺序/返回值/this/真实序列化正确，其他包不变')
-    const client = makeClient(undefined)
-    wrapMovementTickEnd({ _client: client })
-    for (const version of [undefined, '1.8.8', '1.21.1', 'unknown-version']) {
-      client.version = version
-      client.calls.length = 0
-      for (const name of movement) client.write(name, {})
-      assert.deepEqual(client.calls.map(([name]) => name), movement)
-    }
-    client.version = '26.1' // 自动探测完成后，不重装包装也应启用
-    client.calls.length = 0
-    client.write('flying', {})
-    assert.deepEqual(client.calls.map(([name]) => name), ['flying', 'tick_end'])
-    client.version = '1.21.1'
-    client.calls.length = 0
-    client.write('look', {})
-    assert.equal(client.calls.length, 1)
-    console.log('  ✅ tick_end：旧版/未知协议禁发，异步版本协商与版本切换正确')
-    const fail = new Error('write failed')
-    const broken = { version: '26.1', calls: [], write (name) { this.calls.push(name); throw fail } }
-    wrapMovementTickEnd({ _client: broken })
-    assert.throws(() => broken.write('position', {}), e => e === fail)
-    assert.deepEqual(broken.calls, ['position'])
-    const partial = { version: '26.1', write (name) { if (name === 'tick_end') throw fail; return false } }
-    wrapMovementTickEnd({ _client: partial })
-    assert.equal(partial.write('look', {}), false)
-    const rebuilt = makeClient('26.1')
-    wrapMovementTickEnd({ _client: rebuilt })
-    rebuilt.write('position_look', {})
-    assert.deepEqual(rebuilt.calls.map(([name]) => name), ['position_look', 'tick_end'])
-    const source = (await import('node:fs')).readFileSync(new URL('./src/minecraft/core.mjs', import.meta.url), 'utf8')
-    assert.match(source, /\}\)\s+wrapMovementTickEnd\(b\)\s+b\._createdAt/)
-    console.log('  ✅ tick_end：原包异常原样抛出且不补包，补包异常兜底，每次 createBot 后重新包装')
-  }
-
-  // ── 按键上报兼容层（player_input，为 26.2 加的）已整体移除（2026-10-02 用户决策）──
-  // 原因：上游还连不了 26.2——mineflayer 4.39.0 的 testedVersions 只到 26.1；minecraft-data
-  //   3.117.0 只收了 26.2 的**元数据**、没有数据目录（`minecraft-data('26.2')` 为 null）。
-  //   半吊子支持先撤；将来上游真支持 26.2，再按 CHANGELOG 0.1.7 的方案（先查后发）重建。
+  // 移动与按键包由绑定的 Mineflayer 版本负责。
   {
     const { McBot } = await import('./src/minecraft/core.mjs')
     const coreSrc2 = (await import('node:fs')).readFileSync(new URL('./src/minecraft/core.mjs', import.meta.url), 'utf8')
     // 只看**代码**，不看注释：注释里留着"为什么删 / 怎么重建"的说明（那是要留的）
     const protoCode = coreSrc2.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
-    console.log(`  ${!/player_input|inputPacket|startInputPackets|stopInputPackets|_packetSupport/.test(protoCode) ? '✅' : '❌'} 🔴 按键上报兼容层已移除（26.2 尚无上游数据；残代码会让人误以为 26.2 能用）`)
+    assert.doesNotMatch(protoCode, /player_input|inputPacket|startInputPackets|stopInputPackets|_packetSupport|wrapMovementTickEnd/)
 
     // ── 幽灵在线：socket 结束就不算在线 ──
     const g = new McBot({ instanceId: 'selftest-ghost' })
@@ -3042,12 +2971,8 @@ console.log('\n--- 放置可行性判据 ---')
   console.log(`  ${/未加载（区块还没到）/.test(src) ? '✅' : '❌'} 未加载的坐标明确拒绝（不盲放）`)
   console.log(`  ${/占住，放不进去/.test(src) ? '✅' : '❌'} 被占住时报错说清是哪个方块`)
 
-  // 从**解析到的** mineflayer 位置取它的依赖树（与插件里 requireFromMineflayer 同一手法）
-  const requireHere = (await import('node:module')).createRequire(import.meta.url)
-  const req = (await import('node:module')).createRequire(requireHere.resolve('mineflayer'))
-  // ⚠️ **不许写死 '26.2'**（2026-09-16 第八轮：干净环境里 mcData 为 null → 整个自检崩在这里，
-  //    后面 3 个分节全没跑）。26.2 只有本机那份打过补丁的 minecraft-data 才有；
-  //    官方版没有 → 从**实际装的那份**里挑一个真有数据的版本。
+  const { requireFromMineflayer: req } = await import('./src/minecraft/protocol-stack.ts')
+  // 从已注册的版本里挑有方块数据的版本。
   const mcDataPkg = req('minecraft-data')
   const pcVersions = (mcDataPkg.versions?.pc ?? []).map((v) => v.minecraftVersion)
   let version = null
@@ -3217,8 +3142,7 @@ console.log('\n--- 单地址探测（mc_ping）---')
 
   // ⑦ 🔴 真起一个 MC 服务端，把整条 STATUS 路跑通
   {
-    const { createRequire } = await import('node:module')
-    const req = createRequire(createRequire(import.meta.url).resolve('mineflayer'))
+    const { requireFromMineflayer: req } = await import('./src/minecraft/protocol-stack.ts')
     let srv = null
     try {
       srv = req('minecraft-protocol').createServer({
@@ -3267,6 +3191,21 @@ console.log('\n--- MC 版本范围判定（src/minecraft/mcversion.mjs）---')
   console.log(`  ${bad.length === 0 ? '✅' : '❌'} isVersionSupported（新 26.x 规则 + 快照一律 false + 未知 null）：${bad.map(([v, e]) => `${JSON.stringify(v)}期望${e}实际${isVersionSupported(v, range)}`).join(', ') || `${cases.length} 例全过`}`)
   const live = supportedRange()
   console.log(`  ${live && live.oldest && live.latest && live.tested.length ? '✅' : '❌'} supportedRange() 读 mineflayer testedVersions 上下界：${live ? `${live.oldest} .. ${live.latest}（${live.tested.length} 项）` : 'null'}`)
+  const { requireFromMineflayer } = await import('./src/minecraft/protocol-stack.ts')
+  const { libraryInfo } = await import('./src/minecraft/core.mjs')
+  const mcData = requireFromMineflayer('minecraft-data')
+  for (const [version, protocol] of [['26.2', 776], ['26.3', 777], ['26.4', 778], ['26.4.1', 779]]) {
+    assert.ok(live.tested.includes(version))
+    assert.equal(isVersionSupported(version), true)
+    assert.equal(mcData(version).version.version, protocol)
+    assert.ok(mcData(version).blocksArray.length)
+    assert.equal(mcData(version).supportFeature('sendsClientTickEndPacket'), true)
+  }
+  assert.equal(live.latest, '26.4.1')
+  assert.equal(isVersionSupported('26.4.2'), false)
+  assert.equal(isVersionSupported('26.4-snapshot-1'), false)
+  assert.equal(libraryInfo().dataVersions.newest[0], live.latest)
+  console.log('  ✅ Beyond 的四个版本均进入支持范围，共用对应协议与方块数据')
   console.log(`  ${classifyVersion('26.1') === 'release' && classifyVersion('25w46a') === 'snapshot' && classifyVersion('x') === 'unknown' ? '✅' : '❌'} classifyVersion 三态（release / snapshot / unknown）`)
   console.log(`  ${JSON.stringify(parseRelease('1.19')) === '[1,19,0]' && JSON.stringify(parseRelease('26.1')) === '[26,1,0]' ? '✅' : '❌'} parseRelease 缺段补 0（1.19→1.19.0；26.1→26.1.0）`)
 }
@@ -3697,25 +3636,19 @@ console.log('\n--- 依赖面 + 打包完整性（mineflayer 是**依赖**不是"
   let mfVersion = null
   let sameVec3 = false
   try {
-    const reqMf = createRequire(req.resolve('mineflayer'))
-    mfVec3Range = reqMf('mineflayer/package.json').dependencies?.vec3 ?? null
-    mfVersion = reqMf('mineflayer/package.json').version
+    const { requireFromMineflayer: reqMf } = await import('./src/minecraft/protocol-stack.ts')
+    mfVec3Range = reqMf('./package.json').dependencies?.vec3 ?? null
+    mfVersion = reqMf('./package.json').version
     sameVec3 = req.resolve('vec3') === reqMf.resolve('vec3')
   } catch {
     // 依赖没装：下面几项会 ❌ —— 那正是我们要的信号，不是崩溃
   }
   const lineOf = (r) => String(r ?? '').replace(/^[\^~>=<\s]+/, '').split('.').slice(0, 2).join('.')
-  // ⚠️ 别拿"同 minor"当"相容"（2026-09-16 第八轮踩过：CI 里装到 4.39.0，被误判 ❌）。
-  //    `^4.37.1` 的语义是"同大版本内可升"：4.37.1 → 4.39.0 合法。
-  const caretOk = (range, version) => {
-    const m = /^\^(\d+)\.(\d+)\.(\d+)/.exec(String(range ?? ''))
-    if (!m) return true
-    const [maj, min, pat] = [Number(m[1]), Number(m[2]), Number(m[3])]
-    const v = String(version ?? '').split('.').map(Number)
-    if (v[0] !== maj) return false
-    if (maj === 0) return v[1] === min && v[2] >= pat     // 0.x：caret 只允许 patch 级
-    return v[1] > min || (v[1] === min && v[2] >= pat)
-  }
+  const beyondManifest = req('@whale-craft/mineflayer-beyond/package.json')
+  assert.equal(deps[beyondManifest.name], beyondManifest.version)
+  assert.ok(Object.entries(beyondManifest.peerDependencies).every(([name, version]) => deps[name] === version))
+  const reqBeyond = createRequire(req.resolve(beyondManifest.name))
+  assert.equal(reqBeyond('@whale-craft/mc-data-beyond/package.json').version, beyondManifest.dependencies['@whale-craft/mc-data-beyond'])
 
   const checks = [
     ['官方 dsh-home-paths 是直接依赖（状态/日志根不再自行复刻）', deps['@deepseek-ai/dsh-home-paths'] === '0.2.2-rc.1'],
@@ -3723,7 +3656,7 @@ console.log('\n--- 依赖面 + 打包完整性（mineflayer 是**依赖**不是"
     ['vec3 也是直接依赖（pnpm 严格布局下，不声明就 import 不到传递依赖）', typeof deps.vec3 === 'string'],
     ['vec3 与 mineflayer 要的是**同一条线**（防两份 vec3 → instanceof 命门）', !!mfVec3Range && lineOf(deps.vec3) === lineOf(mfVec3Range)],
     ['运行时 vec3 与 mineflayer 解析到**同一个文件**', sameVec3],
-    ['解析到的 mineflayer 版本满足声明范围（`^4.37.1` 允许 4.39.0）', !!mfVersion && caretOk(deps.mineflayer, mfVersion)],
+    ['解析到的 mineflayer 版本符合 Beyond 的精确绑定', mfVersion === beyondManifest.peerDependencies.mineflayer],
     ['sharp 放 optionalDependencies（原生模块装不上也不该让整个安装失败）', typeof opt.sharp === 'string' && deps.sharp === undefined],
     ['宿主包走 peerDependencies（@deepseek-ai/dsh-llm / dsh-tools / schemastery）', typeof peer['@deepseek-ai/dsh-llm'] === 'string' && typeof peer['@deepseek-ai/dsh-tools'] === 'string' && typeof peer['@deepseek-ai/schemastery'] === 'string'],
     ['dsh peer 范围 = 支持的运行时范围（schemastery 不是 dsh-* 名字，宿主不查，保持 *）', peer['@deepseek-ai/dsh-llm'] === DSH_RANGE && peer['@deepseek-ai/dsh-tools'] === DSH_RANGE && peer['@deepseek-ai/schemastery'] === '*'],

@@ -61,7 +61,7 @@ npm run dev:stop              # 按 pidfile 停实例
 
 - 子命令：`web`（默认/主用）、`desktop`、`link`、`status`、`stop`；`--watch` 附加：watch `index.js` + `src/` 下的 JS/MJS/TS → 400ms 防抖重启实例（改 `client.js` 只提示——浏览器端是 HMR）。
 - 目录/常量：`DEV_HOME=.dev/home`、pidfile `.dev/web-instance.json`、`LINK_SPEC='link:'+仓库路径`、登记端口 39901 起（避开一组 FORBIDDEN 端口）。
-- 首次启动会 `seedDevHome`：从生产 `~/.dsh` **只拷缺失的**凭据/账户/配置进隔离 home（拷完生产不动）；`ensureRepoDeps` 会补 `npm install` 缺的 mineflayer。
+- 首次启动会 `seedDevHome`：从生产 `~/.dsh` **只拷缺失的**凭据/账户/配置进隔离 home（拷完生产不动）；`ensureRepoDeps` 在仓库缺少 mineflayer-beyond 时运行 `npm install`。
 - `link` 校验是**双条件**：profile `dependencies.whale_craft === link:E:/Works/whale-craft` **且** `node_modules/whale_craft` realpath 指回仓库；Windows 上重装前要先摘旧软链（EPERM）。
 - 运行时分两套（`webCliRuntime()` / `requireDesktopInstall()`）：`desktop` 用 `spawn(exe, ['--expose-internals', hostCli, ...])` 绕开 .cmd 引号问题；`npm` 用 `spawn(process.execPath, [<npm 全局 dsh>/lib/bin.js, ...])`。`childEnv` 硬性带上 `ELECTRON_RUN_AS_NODE:'1'` + `DSH_HOME=DEV_HOME`（漏了写生产 home，见事故 ②）。记忆根**不再重定向**——跟会话工作区走，请用一个**专门的调试工作区**（2026-10-08 删掉旧的 `.dev/home/memory` 隔离）。
 - `desktop` 子命令注意：首次没有 `profiles/desktop/package.json` 时**要先让桌面应用自己建**（脚本会启动 GUI 轮询 90×2s）；`desktopAppRunning()` 用 PowerShell 查进程命令行、判据是"不含 `--expose-internals`"（因为 CLI/web 实例也叫同名 exe）。
@@ -95,11 +95,13 @@ npm run dev:stop              # 按 pidfile 停实例
 
 另外，插件在 `package.json` 里声明了受支持的 DSH 运行时范围（`engines.dsh` + dsh peer 均为 `>=0.2.2-rc.1 <0.3.0`）：**DSH 升到范围外时，新安装会被拒、已装的会在启动时被跳过**（stderr 一行 `skipping profile bundle`）——这是有意为之的围栏，不是 bug；处理方式见 [release.md §7](release.md)（豁免命令或改范围发新版）。
 
-## 6.1 依赖升级敏感清单（mineflayer / minecraft-data）
+## 6.1 游戏依赖升级（Mineflayer / Beyond）
 
 宿主之外，这两个依赖也直接决定"能不能连上某个版本"，升级后逐项自查：
 
-- **移动包兼容层**的升级自检与移除条件见[移动包 tick_end 兼容层](memos/movement-tick-end.md)备忘。
+- 更新 `@whale-craft/mineflayer-beyond` 时，同步锁定 `package.json` 里它要求的 peer 版本。`@whale-craft/mc-data-beyond` 由该包按精确版本引入。跑 `npm run check` 和 `node tools/check-standalone-import.mjs` 验证开发树及干净安装。
+- DSH 0.2.2-rc.1 在启动时直接读取依赖的 `package.json`（严格 JSON 解析，不容忍 UTF-8 BOM）。两个 Beyond 包的 `0.1.0` 清单曾带 BOM——npm/pnpm 能装，DSH 会在插件执行前拒绝加载；`0.1.1` 已修复，依赖须保持 ≥ `0.1.1`，别降回 `0.1.0`。`node tools/check-standalone-import.mjs` 会在干净安装后校验依赖清单无 BOM，发版前必跑。
+- Mineflayer 4.39.1 按协议发送 `tick_end`，旧补发层的记录见[移动包 tick_end 备忘](memos/movement-tick-end.md)。
 - **新增版本数据要"先查后发"**：确认 `mcData(协议号)` 非 null、且当前 `play/toServer` 映射里确实有目标包名，才谈"支持某新版本"；否则宁可不发（protodef 对未知包名会静默编码成 id=0，曾把 `player_input` 写成 `accept_teleportation` → 秒踢，见 D1）。
 - **`presets/*.patch.yml` 的 `name:` 能否解析**：宿主升级会删/改工具子路径（F24 的事故）。改完 preset 或升级 DSH 后，把里面所有 `name:` 逐个 `require.resolve` 一遍。
 
